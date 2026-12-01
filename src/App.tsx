@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import TodoList from './TodoList'
 import './App.css'
 
 const dashboard = {
@@ -34,13 +35,13 @@ function Icon({ name, className }: { name: keyof typeof icons; className?: strin
 }
 
 const navigation = [
-  { label: '홈', icon: 'home', current: true },
-  { label: '할 일', icon: 'todo' },
+  { label: '홈', icon: 'home', href: '?' },
+  { label: '할 일', icon: 'todo', href: '?view=todos' },
   { label: '일기', icon: 'book' },
   { label: '캘린더', icon: 'calendar' },
-] as const satisfies readonly { label: string; icon: keyof typeof icons; current?: boolean }[]
+] as const satisfies readonly { label: string; icon: keyof typeof icons; href?: string }[]
 
-function Header() {
+function Header({ current }: { current: 'home' | 'todo' }) {
   return (
     <header className="site-header">
       <div className="header-inner">
@@ -48,9 +49,12 @@ function Header() {
         <nav aria-label="주 메뉴">
           <ul className="navigation">
             {navigation.map((item) => (
-              <li key={item.icon} aria-current={'current' in item ? 'page' : undefined}>
-                <Icon name={item.icon} />
-                {item.label}
+              <li key={item.icon} aria-current={item.icon === current ? 'page' : undefined}>
+                {'href' in item ? (
+                  <a href={item.href}><Icon name={item.icon} />{item.label}</a>
+                ) : (
+                  <><Icon name={item.icon} />{item.label}</>
+                )}
               </li>
             ))}
           </ul>
@@ -63,9 +67,18 @@ function Header() {
 function App() {
   const { date, weather, todos, diaries } = dashboard
 
+  if (new URLSearchParams(window.location.search).get('view') === 'todos') {
+    return (
+      <div className="todo-page">
+        <Header current="todo" />
+        <TodoList />
+      </div>
+    )
+  }
+
   return (
     <>
-      <Header />
+      <Header current="home" />
       <main className="dashboard">
         <section className="banner" aria-labelledby="banner-title">
           <h1 id="banner-title">오늘의 하루</h1>

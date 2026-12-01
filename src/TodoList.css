@@ -1,0 +1,141 @@
+.todo-page {
+  --todo-background: #faf7f2;
+  --todo-card: #fff;
+  --todo-selected: #e6d6c3;
+  --todo-border: #e5ddd3;
+  --todo-completed: #a69c90;
+  --todo-progress-fill: #8da58b;
+  min-height: 100dvh;
+  background: var(--todo-background);
+  color: #493b30;
+}
+
+.todo-page .header-inner { justify-content: space-between; gap: 8px; }
+.todo-page .brand { font-size: calc(clamp(24px, calc(2.55 * var(--layout-unit)), 44px) - 4px); }
+.todo-page .navigation li { font-size: max(12px, calc(clamp(16px, calc(1.9 * var(--layout-unit)), 33px) - 4px)); }
+.todo-page .navigation [aria-current] { background: var(--todo-selected); color: inherit; }
+
+.todo-list-page h1 {
+  margin-bottom: 16px;
+  font-size: calc(clamp(35px, calc(4.05 * var(--layout-unit)), 70px) - 4px);
+  font-weight: 800;
+  letter-spacing: -.05em;
+}
+
+.todo-list-page button {
+  min-height: 44px;
+  padding: 8px clamp(8px, 2vw, 20px);
+  border: 1px solid var(--todo-border);
+  border-radius: 999px;
+  background: var(--todo-card);
+  color: inherit;
+  font-family: inherit;
+  font-size: clamp(13px, 1.4vw, 18px);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.todo-list-page .todo-add { background: #92765d; color: #fff; border-color: #92765d; }
+.todo-add-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 200px);
+  gap: 12px;
+  margin-top: 12px;
+  padding: clamp(12px, 2vw, 24px);
+}
+.todo-add-form label { display: grid; gap: 4px; font-size: clamp(13px, 1.3vw, 17px); }
+.todo-add-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--todo-border);
+  border-radius: 10px;
+  color: inherit;
+  font: inherit;
+  font-size: max(16px, 1em);
+}
+.todo-form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.todo-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 20px 14px; }
+.todo-filters button[aria-pressed="true"] { background: var(--todo-selected); }
+.todo-filters span { margin-inline-start: 2px; }
+
+.todo-list { display: grid; gap: 10px; }
+.todo-add-form,
+.todo-item,
+.todo-empty,
+.todo-summary > div,
+.todo-progress {
+  border: 1px solid var(--todo-border);
+  border-radius: 16px;
+  background: var(--todo-card);
+}
+
+.todo-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: clamp(8px, 2vw, 20px);
+  padding: 4px clamp(12px, 2vw, 24px);
+}
+
+.todo-item label {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.5vw, 18px);
+  min-height: 48px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+
+.todo-item input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #687e66;
+  cursor: inherit;
+}
+
+.todo-item-title { overflow-wrap: anywhere; font-size: clamp(15px, 1.6vw, 21px); font-weight: 700; }
+.todo-item input:checked + .todo-item-title { color: var(--todo-completed); text-decoration: line-through; }
+.todo-item time { white-space: nowrap; }
+.todo-item time,
+.todo-empty,
+.todo-summary dt,
+.todo-progress p { font-size: clamp(13px, 1.3vw, 17px); }
+.todo-empty { padding: 24px 12px; text-align: center; }
+
+.todo-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 2vw, 16px);
+  margin-block: 20px 12px;
+}
+
+.todo-summary > div { padding: 12px 4px; text-align: center; }
+.todo-summary dd { margin: 4px 0 0; font-size: clamp(17px, 1.9vw, 24px); font-weight: 800; }
+.todo-progress { padding: clamp(12px, 2vw, 24px); }
+.todo-progress h2 { display: flex; justify-content: space-between; gap: 8px; font-size: clamp(16px, 1.8vw, 23px); }
+.todo-progress progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  margin-block: 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: #ede5da;
+}
+.todo-progress progress::-webkit-progress-bar { background: #ede5da; }
+.todo-progress progress::-webkit-progress-value { background: var(--todo-progress-fill); border-radius: 999px; }
+.todo-progress progress::-moz-progress-bar { background: var(--todo-progress-fill); border-radius: 999px; }
+
+@media (max-width: 680px) {
+  .todo-page .navigation li { font-size: max(12px, calc(clamp(13px, 3.7vw, 17px) - 4px)); }
+}
+
+@media (max-width: 480px) {
+  .todo-add-form { grid-template-columns: minmax(0, 1fr); }
+}

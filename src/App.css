@@ -55,6 +55,13 @@
 }
 
 .navigation svg { width: 1.45em; height: 1.45em; }
+.navigation a {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  color: inherit;
+  text-decoration: none;
+}
 .navigation [aria-current] { color: #39421b; background: #eaeccf; }
 
 .dashboard {
