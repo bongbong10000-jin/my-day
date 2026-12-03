@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import DiaryList from './DiaryList'
 import TodoList from './TodoList'
 import './App.css'
 
@@ -37,11 +38,11 @@ function Icon({ name, className }: { name: keyof typeof icons; className?: strin
 const navigation = [
   { label: '홈', icon: 'home', href: '?' },
   { label: '할 일', icon: 'todo', href: '?view=todos' },
-  { label: '일기', icon: 'book' },
+  { label: '일기', icon: 'book', href: '?view=diaries' },
   { label: '캘린더', icon: 'calendar' },
 ] as const satisfies readonly { label: string; icon: keyof typeof icons; href?: string }[]
 
-function Header({ current }: { current: 'home' | 'todo' }) {
+function Header({ current }: { current: 'home' | 'todo' | 'book' }) {
   return (
     <header className="site-header">
       <div className="header-inner">
@@ -66,12 +67,22 @@ function Header({ current }: { current: 'home' | 'todo' }) {
 
 function App() {
   const { date, weather, todos, diaries } = dashboard
+  const view = new URLSearchParams(window.location.search).get('view')
 
-  if (new URLSearchParams(window.location.search).get('view') === 'todos') {
+  if (view === 'todos') {
     return (
       <div className="todo-page">
         <Header current="todo" />
         <TodoList />
+      </div>
+    )
+  }
+
+  if (view === 'diaries') {
+    return (
+      <div className="diary-page">
+        <Header current="book" />
+        <DiaryList />
       </div>
     )
   }

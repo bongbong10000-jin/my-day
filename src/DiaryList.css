@@ -1,0 +1,111 @@
+.diary-cards {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.diary-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: clamp(12px, 2vw, 24px);
+  padding: clamp(12px, 2vw, 24px);
+  border: 1px solid var(--todo-border);
+  border-radius: 16px;
+  background: var(--todo-card);
+}
+
+.diary-card h2 {
+  font-size: clamp(17px, 1.6vw, 21px);
+  overflow-wrap: anywhere;
+}
+
+.diary-card p,
+.diary-card time {
+  color: #6b5c50;
+  font-size: clamp(13px, 1.3vw, 17px);
+}
+
+.diary-card p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin-top: 4px;
+}
+
+.diary-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diary-picture-field {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: clamp(13px, 1.3vw, 17px);
+}
+
+.diary-picture-field legend { padding: 0; margin-bottom: 4px; }
+
+.diary-picture-options {
+  display: grid;
+  gap: clamp(2px, .8vw, 6px);
+}
+
+.diary-picture-options--mood { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.diary-picture-options--weather { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+
+.diary-picture-options label { position: relative; cursor: pointer; }
+.diary-picture-options input[type="radio"] {
+  position: absolute;
+  width: 1px;
+  min-height: 0;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
+}
+
+.diary-picture-options label > span {
+  display: grid;
+  place-content: center;
+  min-height: 44px;
+  padding: 3px 1px;
+  border: 1px solid var(--todo-border);
+  border-radius: 7px;
+  font-size: clamp(10px, 2vw, 12px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.diary-picture-options span[aria-hidden] { font-size: clamp(14px, 3.7vw, 19px); }
+.diary-picture-options input:checked + span {
+  border-color: #92765d;
+  background: var(--todo-selected);
+  font-weight: 700;
+}
+.diary-picture-options input:focus-visible + span { outline: 2px solid #493b30; outline-offset: 2px; }
+
+.diary-place-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.diary-place-field label { flex: 1 1 180px; }
+.diary-place-field button:disabled { cursor: wait; opacity: .65; }
+.diary-place-field p { flex-basis: 100%; font-size: 13px; }
+
+@media (max-width: 680px) {
+  .diary-card-actions {
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: end;
+  }
+}

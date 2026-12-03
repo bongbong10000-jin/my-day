@@ -1,4 +1,4 @@
-.todo-page {
+:is(.todo-page, .diary-page) {
   --todo-background: #faf7f2;
   --todo-card: #fff;
   --todo-selected: #e6d6c3;
@@ -10,19 +10,19 @@
   color: #493b30;
 }
 
-.todo-page .header-inner { justify-content: space-between; gap: 8px; }
-.todo-page .brand { font-size: calc(clamp(24px, calc(2.55 * var(--layout-unit)), 44px) - 4px); }
-.todo-page .navigation li { font-size: max(12px, calc(clamp(16px, calc(1.9 * var(--layout-unit)), 33px) - 4px)); }
-.todo-page .navigation [aria-current] { background: var(--todo-selected); color: inherit; }
+:is(.todo-page, .diary-page) .header-inner { justify-content: space-between; gap: 8px; }
+:is(.todo-page, .diary-page) .brand { font-size: calc(clamp(24px, calc(2.55 * var(--layout-unit)), 44px) - 4px); }
+:is(.todo-page, .diary-page) .navigation li { font-size: max(12px, calc(clamp(16px, calc(1.9 * var(--layout-unit)), 33px) - 4px)); }
+:is(.todo-page, .diary-page) .navigation [aria-current] { background: var(--todo-selected); color: inherit; }
 
-.todo-list-page h1 {
+:is(.todo-list-page, .diary-list-page) h1 {
   margin-bottom: 16px;
   font-size: calc(clamp(35px, calc(4.05 * var(--layout-unit)), 70px) - 4px);
   font-weight: 800;
   letter-spacing: -.05em;
 }
 
-.todo-list-page button {
+:is(.todo-list-page, .diary-list-page) button {
   min-height: 44px;
   padding: 8px clamp(8px, 2vw, 20px);
   border: 1px solid var(--todo-border);
@@ -35,7 +35,7 @@
   cursor: pointer;
 }
 
-.todo-list-page .todo-add { background: #92765d; color: #fff; border-color: #92765d; }
+:is(.todo-list-page, .diary-list-page) .todo-add { background: #92765d; color: #fff; border-color: #92765d; }
 .todo-add-dialog {
   width: min(480px, calc(100% - 32px));
   max-height: calc(100dvh - 32px);
@@ -70,7 +70,7 @@
 .todo-detail-fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .todo-add-form textarea { resize: vertical; }
 .todo-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.todo-list-page .todo-dialog-close {
+:is(.todo-list-page, .diary-list-page) .todo-dialog-close {
   position: absolute;
   inset-block-start: clamp(16px, 4vw, 24px);
   inset-inline-end: clamp(16px, 4vw, 24px);
@@ -186,5 +186,5 @@
 .todo-progress progress::-moz-progress-bar { background: var(--todo-progress-fill); border-radius: 999px; }
 
 @media (max-width: 680px) {
-  .todo-page .navigation li { font-size: max(12px, calc(clamp(13px, 3.7vw, 17px) - 4px)); }
+  :is(.todo-page, .diary-page) .navigation li { font-size: max(12px, calc(clamp(13px, 3.7vw, 17px) - 4px)); }
 }
