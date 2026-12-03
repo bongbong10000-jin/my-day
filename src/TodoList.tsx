@@ -1,17 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, Ref } from 'react'
+import type { FormEvent } from 'react'
+import TodoDetailDialog, { TodoFields } from './TodoDetailDialog'
+import { fetchTodos, formatDate, notifyTodoRegistered, readTodoFields, useTodoRefresh } from './todos'
+import type { Todo } from './todos'
+import { supabase } from './supabase'
 import './TodoList.css'
-
-type Todo = { id: number; title: string; date: string; details?: string; completed: boolean }
-
-const storageKey = 'my-day.todos'
-const initialTodos: Todo[] = [
-  { id: 1, title: '주간일정', date: '12-01', completed: false },
-  { id: 2, title: '도서관 책 반납하기', date: '12-02', completed: false },
-  { id: 3, title: '아침산책', date: '12-01', completed: true },
-  { id: 4, title: '다음 주 장보기 목록', date: '12-06', completed: false },
-  { id: 5, title: '11월 지출 정리 하기', date: '12-01', completed: true },
-]
 
 const filters = [
   { id: 'all', label: '전체', summary: '전체 할 일' },
@@ -22,159 +15,114 @@ const filters = [
 type Filter = (typeof filters)[number]['id']
 const maxPageSize = 5
 
-function loadTodos(): Todo[] {
-  try {
-    const stored = localStorage.getItem(storageKey)
-    if (stored) {
-      const parsed: unknown = JSON.parse(stored)
-      if (Array.isArray(parsed)) return parsed
-    }
-  } catch {
-    // Keep the list usable if browser storage is unavailable.
-  }
-  return initialTodos
-}
-
-function formatDate(date: string) {
-  const [month, day] = date.split('-').slice(-2)
-  return `${Number(month)}월 ${Number(day)}일`
-}
-
-function TodoFields({ todo, titleInput }: { todo?: Todo; titleInput?: Ref<HTMLInputElement> }) {
-  const legacyDate = todo && /^\d{2}-\d{2}$/.test(todo.date) ? todo.date : undefined
-
-  return (
-    <>
-      <label>
-        할 일 제목
-        <input
-          ref={titleInput}
-          name="title"
-          defaultValue={todo?.title}
-          required
-          pattern={String.raw`.*\S.*`}
-          title="공백 이외의 문자를 입력해 주세요."
-        />
-      </label>
-      <label>
-        {legacyDate ? `날짜 (기존 날짜 ${formatDate(legacyDate)}, 비워 두면 유지)` : '날짜'}
-        <input
-          type="date"
-          name="date"
-          defaultValue={legacyDate ? undefined : todo?.date}
-          max="9999-12-31"
-          required={!legacyDate}
-          onInput={({ currentTarget }) => {
-            const date = currentTarget.value
-            const limitedDate = date.replace(/^(\d{4})\d+(?=-)/, '$1')
-            if (limitedDate !== date) currentTarget.value = limitedDate
-          }}
-        />
-      </label>
-      <label>
-        세부 내용
-        <textarea name="details" rows={4} defaultValue={todo?.details} />
-      </label>
-    </>
-  )
-}
-
-function readTodoFields(form: HTMLFormElement, fallbackDate = '') {
-  const data = new FormData(form)
-  const title = String(data.get('title') ?? '').trim()
-  const date = String(data.get('date') || fallbackDate)
-  const details = String(data.get('details') ?? '').trim()
-  return title && date ? { title, date, details } : null
-}
-
 export default function TodoList() {
-  const [todos, setTodos] = useState(loadTodos)
+  const [todos, setTodos] = useState<Todo[]>([])
+  const [registration, setRegistration] = useState<string | null>(null)
+  const [listResult, setListResult] = useState<{ registration: string | null; revision: number; error: string }>()
+  const newTodoId = useRef<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [isExpanded, setIsExpanded] = useState(true)
   const [rowLimit, setRowLimit] = useState(3)
   const [page, setPage] = useState(1)
   const addDialog = useRef<HTMLDialogElement>(null)
   const addForm = useRef<HTMLFormElement>(null)
+  const saveInFlight = useRef(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [addError, setAddError] = useState('')
+  const [addStatus, setAddStatus] = useState('')
   const titleInput = useRef<HTMLInputElement>(null)
-  const detailDialog = useRef<HTMLDialogElement>(null)
-  const [selectedTodoId, setSelectedTodoId] = useState<number | null>(null)
-  const [isEditing, setIsEditing] = useState(false)
-  const editTitleInput = useRef<HTMLInputElement>(null)
-  const editButton = useRef<HTMLButtonElement>(null)
-  const selectedTodo = todos.find((todo) => todo.id === selectedTodoId)
+  const [selectedTodoId, setSelectedTodoId] = useState<string | null>(null)
+  const revision = useTodoRefresh()
+  const isListLoading = !listResult || listResult.registration !== registration || listResult.revision !== revision
+  const listError = isListLoading ? '' : listResult.error
   const completed = todos.filter((todo) => todo.completed).length
   const counts = { all: todos.length, pending: todos.length - completed, completed }
   const percent = counts.all === 0 ? 0 : Math.round((completed / counts.all) * 100)
   const visibleTodos = todos.filter((todo) => filter === 'all' || todo.completed === (filter === 'completed'))
   const pageSize = isExpanded ? maxPageSize : rowLimit
   const pageCount = Math.max(1, Math.ceil(todos.length / pageSize))
+  const currentPage = Math.min(page, pageCount)
   const displayedTodos = filter === 'all'
-    ? visibleTodos.slice((page - 1) * pageSize, page * pageSize)
+    ? visibleTodos.slice((currentPage - 1) * pageSize, currentPage * pageSize)
     : visibleTodos
 
   useEffect(() => {
-    if (selectedTodoId !== null) detailDialog.current?.showModal()
-  }, [selectedTodoId])
+    const controller = new AbortController()
+    const { signal } = controller
+    fetchTodos(signal).then((loaded) => {
+      if (signal.aborted) return
+      setTodos(loaded)
+      setListResult({ registration, revision, error: '' })
+      if (newTodoId.current) {
+        const index = loaded.findIndex(({ id }) => id === newTodoId.current)
+        newTodoId.current = null
+        if (index >= 0) {
+          setIsExpanded(true)
+          setPage(Math.floor(index / maxPageSize) + 1)
+        }
+      }
+    }).catch(() => {
+      if (!signal.aborted) setListResult({ registration, revision, error: '할 일 목록을 불러오지 못했습니다.' })
+    })
+    return () => controller.abort()
+  }, [registration, revision])
 
-  useEffect(() => {
-    if (isEditing) editTitleInput.current?.focus()
-    else if (selectedTodoId !== null) editButton.current?.focus()
-  }, [isEditing, selectedTodoId])
-
-  function saveTodos(updated: Todo[]) {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updated))
-    } catch {
-      // Updates remain available on this page if browser storage is unavailable.
-    }
-    setTodos(updated)
-  }
-
-  function setCompleted(id: number, checked: boolean) {
-    saveTodos(todos.map((todo) => todo.id === id ? { ...todo, completed: checked } : todo))
+  function setCompleted(id: string, checked: boolean) {
+    setTodos((current) => current.map((todo) => todo.id === id ? { ...todo, completed: checked } : todo))
   }
 
   function closeAddForm() {
-    addDialog.current?.close()
+    if (!saveInFlight.current) addDialog.current?.close()
   }
 
-  function addTodo(event: FormEvent<HTMLFormElement>) {
+  async function addTodo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const fields = readTodoFields(event.currentTarget)
-    if (!fields) return
-
-    const id = todos.reduce((maxId, todo) => Math.max(maxId, todo.id), 0) + 1
-    const todo = { id, ...fields, completed: false }
-    saveTodos([...todos, todo])
-    if (filter === 'completed') setFilter('all')
-    if (filter !== 'pending') {
-      setIsExpanded(true)
-      setPage(Math.ceil((todos.length + 1) / maxPageSize))
+    if (saveInFlight.current) return
+    const form = event.currentTarget
+    const fields = readTodoFields(form)
+    if (!fields) {
+      setAddError('할 일 제목을 입력해 주세요.')
+      titleInput.current?.focus()
+      return
     }
+    if (!supabase) {
+      setAddError('저장 서비스가 설정되지 않았습니다.')
+      return
+    }
+
+    saveInFlight.current = true
+    setIsSaving(true)
+    setAddError('')
+    let registeredId: string
+    try {
+      const { data, error } = await supabase.from('todos').insert({
+        title: fields.title,
+        due_date: fields.date || null,
+        description: fields.details || null,
+        is_completed: false,
+      }).select('id').single()
+      if (error) throw error
+      registeredId = data.id
+    } catch {
+      setAddError('할 일을 저장하지 못했습니다. 다시 시도해 주세요.')
+      return
+    } finally {
+      saveInFlight.current = false
+      setIsSaving(false)
+    }
+
+    if (filter === 'completed') setFilter('all')
+    newTodoId.current = registeredId
+    setRegistration(registeredId)
+    notifyTodoRegistered(registeredId)
+    form.reset()
     closeAddForm()
-    setSelectedTodoId(id)
+    setAddStatus('할 일이 등록되었습니다.')
   }
 
-  function editTodo(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!selectedTodo) return
-
-    const fields = readTodoFields(event.currentTarget, selectedTodo.date)
-    if (!fields) return
-
-    saveTodos(todos.map((todo) => todo.id === selectedTodoId ? { ...todo, ...fields } : todo))
-    setIsEditing(false)
-  }
-
-  function closeDetails() {
-    detailDialog.current?.close()
-    setSelectedTodoId(null)
-    setIsEditing(false)
-  }
-
-  function deleteTodo(id: number) {
+  function deleteTodo(id: string) {
     const updated = todos.filter((todo) => todo.id !== id)
-    saveTodos(updated)
+    setTodos(updated)
     setPage((current) => Math.min(current, Math.max(1, Math.ceil(updated.length / pageSize))))
   }
 
@@ -186,6 +134,8 @@ export default function TodoList() {
         type="button"
         aria-haspopup="dialog"
         onClick={() => {
+          setAddError('')
+          setAddStatus('')
           addForm.current?.reset()
           addDialog.current?.showModal()
           titleInput.current?.focus()
@@ -193,62 +143,44 @@ export default function TodoList() {
       >
         + 할 일 등록
       </button>
-      <dialog ref={addDialog} className="todo-add-dialog" aria-labelledby="todo-add-title">
-        <form ref={addForm} className="todo-add-form" onSubmit={addTodo}>
-          <h2 id="todo-add-title">할 일 등록</h2>
-          <TodoFields titleInput={titleInput} />
-          <div className="todo-form-actions">
-            <button type="button" onClick={closeAddForm}>취소</button>
-            <button className="todo-add" type="submit">등록하기</button>
-          </div>
-          <button className="todo-dialog-close" type="button" aria-label="닫기" onClick={closeAddForm}>×</button>
-        </form>
-      </dialog>
+      <div role="status">{addStatus}</div>
       <dialog
-        ref={detailDialog}
+        ref={addDialog}
         className="todo-add-dialog"
-        aria-labelledby="todo-detail-title"
+        aria-labelledby="todo-add-title"
         onCancel={(event) => {
-          event.preventDefault()
-          closeDetails()
+          if (saveInFlight.current) event.preventDefault()
         }}
       >
-        <form className="todo-add-form" onSubmit={editTodo}>
-          <h2 id="todo-detail-title">할 일 상세</h2>
-          {selectedTodo && (isEditing ? (
-            <TodoFields todo={selectedTodo} titleInput={editTitleInput} />
-          ) : (
-            <dl className="todo-detail-fields">
-              <div>
-                <dt>할 일 제목</dt>
-                <dd>{selectedTodo.title}</dd>
-              </div>
-              <div>
-                <dt>날짜</dt>
-                <dd><time dateTime={selectedTodo.date}>{selectedTodo.date}</time></dd>
-              </div>
-              <div>
-                <dt>세부 내용</dt>
-                <dd>{selectedTodo.details || '—'}</dd>
-              </div>
-            </dl>
-          ))}
+        <form
+          ref={addForm}
+          className="todo-add-form"
+          onSubmit={addTodo}
+          onInvalid={(event) => {
+            if (event.target === titleInput.current) setAddError('할 일 제목을 입력해 주세요.')
+          }}
+        >
+          <h2 id="todo-add-title">할 일 등록</h2>
+          <TodoFields titleInput={titleInput} saving={isSaving} />
+          {addError && <p role="alert">{addError}</p>}
           <div className="todo-form-actions">
-            {isEditing ? (
-              <>
-                <button key="cancel" type="button" onClick={() => setIsEditing(false)}>취소</button>
-                <button key="save" className="todo-add" type="submit">저장</button>
-              </>
-            ) : (
-              <>
-                <button key="close" type="button" onClick={closeDetails}>닫기</button>
-                <button key="edit" ref={editButton} className="todo-add" type="button" onClick={() => setIsEditing(true)}>수정</button>
-              </>
-            )}
+            <button type="button" onClick={closeAddForm} disabled={isSaving}>취소</button>
+            <button className="todo-add" type="submit" disabled={isSaving}>
+              {isSaving ? '저장 중…' : '등록하기'}
+            </button>
           </div>
-          <button className="todo-dialog-close" type="button" aria-label="닫기" onClick={closeDetails}>×</button>
+          <button className="todo-dialog-close" type="button" aria-label="닫기" onClick={closeAddForm} disabled={isSaving}>×</button>
         </form>
       </dialog>
+      {selectedTodoId && (
+        <TodoDetailDialog
+          key={selectedTodoId}
+          todoId={selectedTodoId}
+          onClose={() => setSelectedTodoId(null)}
+          onEdit={(id, fields) => setTodos((current) =>
+            current.map((todo) => todo.id === id ? { ...todo, ...fields } : todo))}
+        />
+      )}
 
       <div className="todo-toolbar">
         <div className="todo-filters" role="group" aria-label="할 일 필터">
@@ -278,7 +210,11 @@ export default function TodoList() {
         )}
       </div>
 
-      {visibleTodos.length > 0 ? (
+      {isListLoading ? (
+        <p className="todo-empty" role="status">할 일 목록을 불러오는 중입니다.</p>
+      ) : listError ? (
+        <p className="todo-empty" role="alert">{listError}</p>
+      ) : visibleTodos.length > 0 ? (
         <ul id="todo-list" className="todo-list" aria-label="할 일 목록">
           {displayedTodos.map((todo) => {
             const { id, title, date, completed } = todo
@@ -290,24 +226,24 @@ export default function TodoList() {
                     {title}
                   </button>
                 </div>
-                <time dateTime={date}>{formatDate(date)}</time>
+                {date ? <time dateTime={date}>{formatDate(date)}</time> : <span>—</span>}
                 <button type="button" aria-label={`${title} 삭제`} onClick={() => deleteTodo(id)}>삭제</button>
               </li>
             )
           })}
         </ul>
       ) : (
-        <p className="todo-empty" role="status">해당하는 할 일이 없습니다.</p>
+        <p className="todo-empty" role="status">{todos.length === 0 ? '등록된 할 일이 없습니다.' : '해당하는 할 일이 없습니다.'}</p>
       )}
 
-      {filter === 'all' && pageCount > 1 && (
+      {!isListLoading && !listError && filter === 'all' && pageCount > 1 && (
         <nav className="todo-pagination" aria-label="할 일 목록 페이지">
           {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => (
             <button
               key={pageNumber}
               type="button"
               aria-label={`${pageNumber}페이지`}
-              aria-current={page === pageNumber ? 'page' : undefined}
+              aria-current={currentPage === pageNumber ? 'page' : undefined}
               onClick={() => setPage(pageNumber)}
             >
               {pageNumber}

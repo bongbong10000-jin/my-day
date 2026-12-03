@@ -22,7 +22,8 @@
   letter-spacing: -.05em;
 }
 
-:is(.todo-list-page, .diary-list-page) button {
+:is(.todo-list-page, .diary-list-page) button,
+.todo-detail-dialog button {
   min-height: 44px;
   padding: 8px clamp(8px, 2vw, 20px);
   border: 1px solid var(--todo-border);
@@ -70,7 +71,7 @@
 .todo-detail-fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .todo-add-form textarea { resize: vertical; }
 .todo-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-:is(.todo-list-page, .diary-list-page) .todo-dialog-close {
+:is(.todo-list-page, .diary-list-page, .todo-detail-dialog) .todo-dialog-close {
   position: absolute;
   inset-block-start: clamp(16px, 4vw, 24px);
   inset-inline-end: clamp(16px, 4vw, 24px);
@@ -114,6 +115,11 @@
   border: 1px solid var(--todo-border);
   border-radius: 16px;
   background: var(--todo-card);
+}
+
+.todo-detail-dialog {
+  --todo-border: #e5ddd3;
+  --todo-card: #fff;
 }
 
 .todo-item {

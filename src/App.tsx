@@ -1,12 +1,12 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import DiaryList from './DiaryList'
 import TodoList from './TodoList'
+import { CalendarTodos, DashboardTodos } from './DatedTodos'
 import './App.css'
 
 const dashboard = {
-  date: '2050년 5월 12일 토요일',
   weather: { temperature: 12, condition: '맑음' },
-  todos: { total: 3, completed: 1 },
   diaries: [
     { id: '2050-05-11', title: '새로운 수업', date: '5월 11일', weather: '흐림' },
     { id: '2050-05-10', title: '공원 산책', date: '5월 10일', weather: '맑음' },
@@ -39,10 +39,10 @@ const navigation = [
   { label: '홈', icon: 'home', href: '?' },
   { label: '할 일', icon: 'todo', href: '?view=todos' },
   { label: '일기', icon: 'book', href: '?view=diaries' },
-  { label: '캘린더', icon: 'calendar' },
+  { label: '캘린더', icon: 'calendar', href: '?view=calendar' },
 ] as const satisfies readonly { label: string; icon: keyof typeof icons; href?: string }[]
 
-function Header({ current }: { current: 'home' | 'todo' | 'book' }) {
+function Header({ current }: { current: (typeof navigation)[number]['icon'] }) {
   return (
     <header className="site-header">
       <div className="header-inner">
@@ -51,11 +51,7 @@ function Header({ current }: { current: 'home' | 'todo' | 'book' }) {
           <ul className="navigation">
             {navigation.map((item) => (
               <li key={item.icon} aria-current={item.icon === current ? 'page' : undefined}>
-                {'href' in item ? (
-                  <a href={item.href}><Icon name={item.icon} />{item.label}</a>
-                ) : (
-                  <><Icon name={item.icon} />{item.label}</>
-                )}
+                <a href={item.href}><Icon name={item.icon} />{item.label}</a>
               </li>
             ))}
           </ul>
@@ -66,8 +62,9 @@ function Header({ current }: { current: 'home' | 'todo' | 'book' }) {
 }
 
 function App() {
-  const { date, weather, todos, diaries } = dashboard
+  const { weather, diaries } = dashboard
   const view = new URLSearchParams(window.location.search).get('view')
+  const [today] = useState(() => new Date())
 
   if (view === 'todos') {
     return (
@@ -86,6 +83,14 @@ function App() {
       </div>
     )
   }
+  if (view === 'calendar') {
+    return (
+      <div className="todo-page">
+        <Header current="calendar" />
+        <CalendarTodos today={today} />
+      </div>
+    )
+  }
 
   return (
     <>
@@ -93,7 +98,7 @@ function App() {
       <main className="dashboard">
         <section className="banner" aria-labelledby="banner-title">
           <h1 id="banner-title">오늘의 하루</h1>
-          <p><Icon name="agenda" />{date}</p>
+          <p><Icon name="agenda" />{today.toLocaleDateString('ko-KR', { dateStyle: 'full' })}</p>
         </section>
 
         <div className="dashboard-grid">
@@ -107,7 +112,7 @@ function App() {
 
           <section className="card todos" aria-labelledby="todos-title">
             <h2 className="card-title" id="todos-title"><Icon name="agenda" />할 일 요약</h2>
-            <p className="todo-count"><Icon name="check" />오늘 {todos.total}개 - 완료 {todos.completed}개</p>
+            <DashboardTodos />
           </section>
 
           <section className="card diaries" aria-labelledby="diaries-title">

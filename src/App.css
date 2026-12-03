@@ -92,7 +92,8 @@
   margin-top: clamp(16px, calc(1.7 * var(--layout-unit)), 30px);
 }
 
-.card {
+.card,
+.dashboard-grid .todos > .todo-detail-dialog {
   border: clamp(3px, calc(.29 * var(--layout-unit)), 5px) solid #fffdfb;
   border-radius: clamp(22px, calc(2.35 * var(--layout-unit)), 40px);
   background: #fcf7f1;
@@ -152,6 +153,45 @@
   font-weight: 700;
 }
 .todo-count svg { width: 1.35em; height: 1.35em; color: #799446; }
+
+.dated-todos { display: grid; gap: 6px; }
+.todos > .dated-todos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dated-todos[hidden] { display: none; }
+.dated-todos button {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.dated-todos button:hover { text-decoration: underline; }
+.dated-todos [aria-label="완료"] { color: #527332; font-weight: 700; }
+
+.calendar-page { display: grid; gap: 16px; }
+.calendar-page h1 { margin-bottom: 0; }
+.calendar-card { display: grid; gap: 12px; padding: clamp(8px, 2.2vw, 28px); }
+.calendar-month-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(2px, .6vw, 8px); }
+.calendar-weekday { text-align: center; font-weight: 700; }
+.calendar-page .calendar-day {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: clamp(52px, 8vw, 104px);
+  padding: clamp(2px, 1vw, 10px);
+  border-radius: 10px;
+  text-align: start;
+}
+.calendar-day[aria-pressed="true"] { background: var(--todo-selected); }
+.calendar-day[aria-current="date"] > :first-child { color: #527332; text-decoration: underline; }
+.calendar-preview { display: flex; min-width: 0; gap: 3px; font-size: clamp(10px, 1.25vw, 14px); }
+.calendar-preview > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-preview > :nth-child(2) { flex: none; }
 
 .diaries {
   grid-area: diaries;
