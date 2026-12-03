@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import TodoDetailDialog from './TodoDetailDialog'
+import TodoRegistration from './TodoRegistration'
 import { useTodos } from './todos'
 import type { Todo } from './todos'
 
@@ -14,20 +15,30 @@ function dateKey(date: Date) {
 
 function DatedTodoList({ todos }: { todos: Todo[] }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [status, setStatus] = useState('')
 
   return (
     <>
       <ul className="dated-todos" hidden={todos.length === 0}>
         {todos.map(({ id, title, completed }) => (
           <li key={id}>
-            <button type="button" aria-haspopup="dialog" onClick={() => setSelectedId(id)}>
+            <button type="button" aria-haspopup="dialog" onClick={() => {
+              setStatus('')
+              setSelectedId(id)
+            }}>
               {completed ? <><span aria-label="완료">✓</span> <s>{title}</s></> : title}
             </button>
           </li>
         ))}
       </ul>
+      <div className="dated-todo-status" role="status">{status}</div>
       {selectedId && (
-        <TodoDetailDialog key={selectedId} todoId={selectedId} onClose={() => setSelectedId(null)} />
+        <TodoDetailDialog
+          key={selectedId}
+          todoId={selectedId}
+          onClose={() => setSelectedId(null)}
+          onDeleted={() => setStatus('할 일이 삭제되었습니다.')}
+        />
       )}
     </>
   )
@@ -54,6 +65,7 @@ export function DashboardTodos() {
 
 export function CalendarTodos({ today }: { today: Date }) {
   const [selectedDate, setSelectedDate] = useState(today)
+  const [registrationStatus, setRegistrationStatus] = useState('')
   const year = selectedDate.getFullYear()
   const month = selectedDate.getMonth()
   const first = new Date(year, month, 1)
@@ -109,7 +121,18 @@ export function CalendarTodos({ today }: { today: Date }) {
         </div>
       </section>
       <section className="card calendar-card" aria-labelledby="calendar-date">
-        <h2 id="calendar-date">{fullDate.format(selectedDate)}</h2>
+        <div className="calendar-date-actions">
+          <h2 id="calendar-date">{fullDate.format(selectedDate)}</h2>
+          <TodoRegistration
+            defaultDate={selectedKey}
+            onOpen={() => setRegistrationStatus('')}
+            onRegistered={(_id, date) => {
+              setSelectedDate(new Date(`${date}T00:00:00`))
+              setRegistrationStatus('할 일이 등록되었습니다.')
+            }}
+          />
+        </div>
+        <div className="dated-todo-status" role="status">{registrationStatus}</div>
         {isLoading ? <p role="status">할 일을 불러오는 중입니다.</p>
           : error ? <p role="alert">이 달의 할 일을 불러오지 못했습니다.</p>
           : selectedTodos.length === 0 && (

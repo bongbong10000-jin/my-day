@@ -93,12 +93,23 @@
 }
 
 .card,
-.dashboard-grid .todos > .todo-detail-dialog {
+.dashboard-grid .todos > .todo-detail-dialog,
+.todo-detail-dialog.todo-delete-dialog {
   border: clamp(3px, calc(.29 * var(--layout-unit)), 5px) solid #fffdfb;
   border-radius: clamp(22px, calc(2.35 * var(--layout-unit)), 40px);
   background: #fcf7f1;
   box-shadow: 0 4px 8px #9c62231a;
 }
+
+.todo-detail-dialog .todo-delete-confirm {
+  border-color: #843d32;
+  background: #843d32;
+  color: #fff;
+}
+
+.todo-delete-confirm:disabled { opacity: .65; cursor: default; }
+.todo-delete-name { font-weight: 700; overflow-wrap: anywhere; }
+.dated-todo-status:empty { position: absolute; }
 
 .weather {
   grid-area: weather;
@@ -176,6 +187,7 @@
 .calendar-page h1 { margin-bottom: 0; }
 .calendar-card { display: grid; gap: 12px; padding: clamp(8px, 2.2vw, 28px); }
 .calendar-month-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.calendar-date-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(2px, .6vw, 8px); }
 .calendar-weekday { text-align: center; font-weight: 700; }
 .calendar-page .calendar-day {

@@ -41,17 +41,28 @@ export async function fetchTodos(signal: AbortSignal, start?: string, end?: stri
 
   const todos: Todo[] = []
   const batchSize = 500
-  let previousId: string | undefined
+  let cursor: { id: string; created_at: string | null } | undefined
   while (!signal.aborted) {
-    const query = supabase.from('todos').select(listColumns).order('id').limit(batchSize)
+    const query = supabase.from('todos')
+      .select(`${listColumns},created_at`)
+      .order('created_at', { ascending: true, nullsFirst: true })
+      .order('id')
+      .limit(batchSize)
     if (start) query.gte('due_date', start)
     if (end) query.lt('due_date', end)
-    if (previousId) query.gt('id', previousId)
+    if (cursor) {
+      const { id, created_at } = cursor
+      if (created_at === null) {
+        query.or(`created_at.not.is.null,and(created_at.is.null,id.gt.${id})`)
+      } else {
+        query.or(`created_at.gt."${created_at}",and(created_at.eq."${created_at}",id.gt.${id})`)
+      }
+    }
     const { data, error } = await query.abortSignal(signal)
     if (error) throw error
     if (data.length === 0) break
     todos.push(...data.map(toTodo))
-    previousId = data[data.length - 1].id
+    cursor = data[data.length - 1]
   }
   return todos
 }
@@ -68,11 +79,24 @@ export async function fetchTodo(id: string, signal: AbortSignal) {
   return data ? toTodo(data) : null
 }
 
-const registrationKey = 'my-day.todo-registration'
+export async function deleteTodo(id: string) {
+  if (!supabase) throw new Error('Supabase is not configured')
 
-export function notifyTodoRegistered(id: string) {
+  const { data, error } = await supabase.from('todos')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('The todo was not deleted')
+}
+
+const changeKey = 'my-day.todo-change'
+
+export function notifyTodoChanged(action: 'registered' | 'deleted', id: string) {
+  window.dispatchEvent(new Event(changeKey))
   try {
-    localStorage.setItem(registrationKey, id)
+    localStorage.setItem(changeKey, `${action}:${id}`)
   } catch {
     // Screen navigation still loads current data if browser storage is unavailable.
   }
@@ -84,14 +108,16 @@ export function useTodoRefresh() {
   useEffect(() => {
     const refresh = () => setRevision((current) => current + 1)
     const onStorage = (event: StorageEvent) => {
-      if (event.key === registrationKey) refresh()
+      if (event.key === changeKey) refresh()
     }
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) refresh()
     }
+    window.addEventListener(changeKey, refresh)
     window.addEventListener('storage', onStorage)
     window.addEventListener('pageshow', onPageShow)
     return () => {
+      window.removeEventListener(changeKey, refresh)
       window.removeEventListener('storage', onStorage)
       window.removeEventListener('pageshow', onPageShow)
     }
