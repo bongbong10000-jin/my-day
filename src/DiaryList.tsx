@@ -1,20 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { deleteDiaryById, DiarySessionError, useDiaries, writeDiary } from './diaries'
+import type { Diary, DiaryFields } from './diaries'
 import './DiaryList.css'
 
-type DiaryFields = {
-  title: string
-  date: string
-  content: string
-  mood: string
-  weather: string
-  place: string
-}
+type DialogMode = { kind: 'create' } | { kind: 'detail' | 'edit'; id: string }
 
-type Diary = DiaryFields & { id: number }
-type DialogMode = { kind: 'create' } | { kind: 'detail' | 'edit'; id: number }
-
-const storageKey = 'my-day.diaries'
 const fields = [
   { name: 'title', label: '제목', required: true },
   { name: 'date', label: '날짜', required: true },
@@ -108,56 +99,64 @@ function PlaceField({ value }: { value?: string }) {
   )
 }
 
-function loadDiaries(): Diary[] {
-  try {
-    const stored = localStorage.getItem(storageKey)
-    const parsed: unknown = stored ? JSON.parse(stored) : []
-    if (Array.isArray(parsed)) return parsed
-  } catch {
-    // Keep the list usable if browser storage is unavailable.
-  }
-  return []
-}
-
 function formatDate(date: string) {
   return dateFormat.format(new Date(`${date}T00:00:00Z`))
 }
 
-export default function DiaryList() {
-  const [diaries, setDiaries] = useState(loadDiaries)
-  const [mode, setMode] = useState<DialogMode | null>(null)
+export function DiaryDetails({ diary }: { diary: Diary }) {
+  return (
+    <dl className="todo-detail-fields">
+      {fields.map(({ name, label }) => (
+        <div key={name}>
+          <dt>{label}</dt>
+          <dd>{name === 'date' ? <time dateTime={diary.date}>{formatDate(diary.date)}</time> : diary[name] || '—'}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export default function DiaryList({ ownerId }: { ownerId: string }) {
+  const { result, setResult } = useDiaries(ownerId)
+  const diaries = result?.diaries ?? []
+  const [mode, setMode] = useState<DialogMode | null>(() => {
+    const id = new URLSearchParams(window.location.search).get('diary')
+    return id ? { kind: 'detail', id } : null
+  })
+  const [saving, setSaving] = useState(false)
+  const saveInFlight = useRef(false)
+  const [writeError, setWriteError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const titleInput = useRef<HTMLInputElement>(null)
   const detailHeading = useRef<HTMLHeadingElement>(null)
   const selected = mode && 'id' in mode ? diaries.find(({ id }) => id === mode.id) : undefined
+  const activeMode = mode && (mode.kind === 'create' || selected) ? mode : null
   const isDetail = mode?.kind === 'detail'
   const dialogTitle = isDetail ? '일기 상세' : mode?.kind === 'edit' ? '일기 수정' : '일기 작성'
-  const sortedDiaries = [...diaries].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+  const sortedDiaries = [...diaries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
 
   useEffect(() => {
-    if (!mode) return
+    if (!activeMode) return
     if (!dialog.current?.open) dialog.current?.showModal()
-    if (mode.kind === 'detail') detailHeading.current?.focus()
+    if (activeMode.kind === 'detail') detailHeading.current?.focus()
     else titleInput.current?.focus()
-  }, [mode])
-
-  function saveDiaries(updated: Diary[]) {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updated))
-    } catch {
-      // Updates remain available on this page if browser storage is unavailable.
-    }
-    setDiaries(updated)
-  }
+  }, [activeMode])
 
   function closeDialog() {
     dialog.current?.close()
     setMode(null)
+    setWriteError('')
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('diary')) {
+      url.searchParams.delete('diary')
+      window.history.replaceState(window.history.state, '', url)
+    }
   }
 
-  function saveDiary(event: FormEvent<HTMLFormElement>) {
+  async function saveDiary(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saveInFlight.current) return
     const form = event.currentTarget
     const data = new FormData(form)
     const values = Object.fromEntries(
@@ -170,29 +169,50 @@ export default function DiaryList() {
       content.reportValidity()
       return
     }
-    if (!values.title || !values.date) return
+    if (!values.title || !values.date) {
+      setWriteError('일기 제목과 날짜를 입력해 주세요.')
+      return
+    }
 
-    if (selected) {
-      saveDiaries(diaries.map((diary) => diary.id === selected.id ? { ...diary, ...values } : diary))
-      setMode({ kind: 'detail', id: selected.id })
-    } else {
-      const id = diaries.reduce((maxId, diary) => Math.max(maxId, diary.id), 0) + 1
-      saveDiaries([...diaries, { id, ...values }])
-      closeDialog()
+    saveInFlight.current = true
+    setSaving(true)
+    setWriteError('')
+    try {
+      const diary = await writeDiary(ownerId, values, selected?.id)
+      setResult({ diaries: [...diaries.filter(({ id }) => id !== diary.id), diary], error: false })
+      if (selected) setMode({ kind: 'detail', id: diary.id })
+      else closeDialog()
+    } catch (error) {
+      setWriteError(error instanceof DiarySessionError
+        ? '로그인 상태를 확인할 수 없습니다. 다시 로그인한 뒤 등록해 주세요.'
+        : '일기를 저장하지 못했습니다. 다시 시도해 주세요.')
+    } finally {
+      saveInFlight.current = false
+      setSaving(false)
     }
   }
 
-  function deleteDiary(diary: Diary) {
-    if (!window.confirm('이 일기를 삭제하시겠습니까?')) return
-    saveDiaries(diaries.filter(({ id }) => id !== diary.id))
-    closeDialog()
-    addButton.current?.focus()
+  async function deleteDiary(diary: Diary) {
+    if (saving || !window.confirm('이 일기를 삭제하시겠습니까?')) return
+    setSaving(true)
+    setWriteError('')
+    try {
+      await deleteDiaryById(ownerId, diary.id)
+      setResult({ diaries: diaries.filter(({ id }) => id !== diary.id), error: false })
+      closeDialog()
+      addButton.current?.focus()
+    } catch {
+      setWriteError('일기를 삭제하지 못했습니다. 다시 시도해 주세요.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <main className="dashboard diary-list-page">
       <h1>일기 목록</h1>
       <button ref={addButton} className="todo-add" type="button" aria-haspopup="dialog"
+        disabled={!result}
         onClick={() => setMode({ kind: 'create' })}>
         + 일기 작성
       </button>
@@ -216,28 +236,21 @@ export default function DiaryList() {
           ))}
         </ul>
       ) : (
-        <p className="todo-empty diary-cards" role="status">작성한 일기가 없습니다.</p>
+        <p className="todo-empty diary-cards" role={result?.error ? 'alert' : 'status'}>
+          {!result ? '일기를 불러오는 중입니다.' : result.error ? '일기를 불러오지 못했습니다.' : '작성한 일기가 없습니다.'}
+        </p>
       )}
 
       <dialog ref={dialog} className="todo-add-dialog" aria-labelledby="diary-dialog-title"
         onCancel={(event) => {
           event.preventDefault()
-          closeDialog()
+          if (!saving) closeDialog()
         }}>
-        {mode && (
-          <form key={mode.kind} className="todo-add-form" onSubmit={isDetail ? undefined : saveDiary}>
+        {activeMode && (
+          <form key={activeMode.kind} className="todo-add-form" onSubmit={isDetail ? undefined : saveDiary}>
             <h2 ref={detailHeading} id="diary-dialog-title" tabIndex={-1}>{dialogTitle}</h2>
             {isDetail && selected ? (
-              <dl className="todo-detail-fields">
-                {fields.map(({ name, label }) => (
-                  <div key={name}>
-                    <dt>{label}</dt>
-                    <dd>{name === 'date'
-                      ? <time dateTime={selected.date}>{formatDate(selected.date)}</time>
-                      : selected[name] || '—'}</dd>
-                  </div>
-                ))}
-              </dl>
+              <DiaryDetails diary={selected} />
             ) : (
               fields.map(({ name, label, required }) => {
                 if (name === 'mood' || name === 'weather') {
@@ -262,25 +275,29 @@ export default function DiaryList() {
                 )
               })
             )}
+            {writeError && <p role="alert">{writeError}</p>}
             <div className="todo-form-actions">
               {isDetail && selected ? (
                 <>
-                  <button type="button" onClick={() => deleteDiary(selected)}>삭제</button>
-                  <button type="button" onClick={closeDialog}>닫기</button>
-                  <button className="todo-add" type="button"
-                    onClick={() => setMode({ kind: 'edit', id: selected.id })}>수정</button>
+                  <button type="button" disabled={saving} onClick={() => deleteDiary(selected)}>삭제</button>
+                  <button type="button" disabled={saving} onClick={closeDialog}>닫기</button>
+                  <button className="todo-add" type="button" disabled={saving} onClick={() => {
+                    setWriteError('')
+                    setMode({ kind: 'edit', id: selected.id })
+                  }}>수정</button>
                 </>
               ) : (
                 <>
-                  <button type="button" onClick={() => {
+                  <button type="button" disabled={saving} onClick={() => {
+                    setWriteError('')
                     if (selected) setMode({ kind: 'detail', id: selected.id })
                     else closeDialog()
                   }}>취소</button>
-                  <button className="todo-add" type="submit">{selected ? '저장' : '등록하기'}</button>
+                  <button className="todo-add" type="submit" disabled={saving}>{saving ? '저장 중…' : selected ? '저장' : '등록하기'}</button>
                 </>
               )}
             </div>
-            <button className="todo-dialog-close" type="button" aria-label="팝업 닫기" onClick={closeDialog}>×</button>
+            <button className="todo-dialog-close" type="button" aria-label="팝업 닫기" disabled={saving} onClick={closeDialog}>×</button>
           </form>
         )}
       </dialog>

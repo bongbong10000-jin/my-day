@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, Ref } from 'react'
-import { deleteTodo, fetchTodo, formatDate, notifyTodoChanged, readTodoFields } from './todos'
+import { deleteTodo, fetchTodo, formatDate, notifyTodoChanged, readTodoFields, updateTodo } from './todos'
 import type { Todo } from './todos'
 import './TodoList.css'
 
@@ -51,6 +51,7 @@ export function TodoFields({ todo, titleInput, saving, defaultDate }: {
 }
 
 type Props = {
+  ownerId: string
   todoId: string
   onClose: () => void
   onDeleted: (id: string) => void
@@ -58,11 +59,14 @@ type Props = {
   onEdit?: (id: string, fields: Pick<Todo, 'title' | 'date' | 'details'>) => void
 }
 
-export default function TodoDetailDialog({ todoId, onClose, onDeleted, onEdit, confirmDelete = false }: Props) {
+export default function TodoDetailDialog({ ownerId, todoId, onClose, onDeleted, onEdit, confirmDelete = false }: Props) {
   const detailDialog = useRef<HTMLDialogElement>(null)
   const [selectedTodo, setSelectedTodo] = useState<Todo | null>(null)
   const [detailError, setDetailError] = useState('')
   const [isEditing, setIsEditing] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [editError, setEditError] = useState('')
+  const editInFlight = useRef(false)
   const [isConfirming, setIsConfirming] = useState(confirmDelete)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -77,7 +81,7 @@ export default function TodoDetailDialog({ todoId, onClose, onDeleted, onEdit, c
     dialog?.showModal()
     const controller = new AbortController()
     const { signal } = controller
-    fetchTodo(todoId, signal).then((todo) => {
+    fetchTodo(ownerId, todoId, signal).then((todo) => {
       if (signal.aborted) return
       if (todo) setSelectedTodo(todo)
       else setDetailError('선택한 할 일을 찾을 수 없습니다.')
@@ -88,7 +92,7 @@ export default function TodoDetailDialog({ todoId, onClose, onDeleted, onEdit, c
       controller.abort()
       dialog?.close()
     }
-  }, [todoId])
+  }, [ownerId, todoId])
 
   useEffect(() => {
     if (isConfirming) cancelDeleteButton.current?.focus()
@@ -96,19 +100,36 @@ export default function TodoDetailDialog({ todoId, onClose, onDeleted, onEdit, c
     else if (selectedTodo) (editButton.current ?? deleteButton.current)?.focus()
   }, [isConfirming, isEditing, selectedTodo])
 
-  function editTodo(event: FormEvent<HTMLFormElement>) {
+  async function editTodo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selectedTodo || !isEditing || !onEdit) return
+    if (!selectedTodo || !isEditing || !onEdit || editInFlight.current) return
 
     const fields = readTodoFields(event.currentTarget, selectedTodo.date)
     if (!fields) return
 
-    onEdit(todoId, fields)
-    setSelectedTodo({ ...selectedTodo, ...fields })
-    setIsEditing(false)
+    editInFlight.current = true
+    setIsSaving(true)
+    setEditError('')
+    try {
+      const updated = await updateTodo(ownerId, todoId, {
+        title: fields.title,
+        due_date: fields.date || null,
+        description: fields.details || null,
+      })
+      onEdit(todoId, updated)
+      setSelectedTodo(updated)
+      setIsEditing(false)
+      notifyTodoChanged()
+    } catch {
+      setEditError('할 일을 수정하지 못했습니다. 다시 시도해 주세요.')
+    } finally {
+      editInFlight.current = false
+      setIsSaving(false)
+    }
   }
 
   function closeDetails() {
+    if (editInFlight.current || deleteInFlight.current) return
     detailDialog.current?.close()
     onClose()
   }
@@ -130,7 +151,7 @@ export default function TodoDetailDialog({ todoId, onClose, onDeleted, onEdit, c
     setIsDeleting(true)
     setDeleteError('')
     try {
-      await deleteTodo(todoId)
+      await deleteTodo(ownerId, todoId)
     } catch {
       setDeleteError('할 일을 삭제하지 못했습니다. 삭제 권한을 확인하거나 다시 시도해 주세요.')
       return
@@ -141,7 +162,7 @@ export default function TodoDetailDialog({ todoId, onClose, onDeleted, onEdit, c
 
     closeDetails()
     onDeleted(todoId)
-    notifyTodoChanged('deleted', todoId)
+    notifyTodoChanged()
   }
 
   return (
@@ -176,7 +197,7 @@ export default function TodoDetailDialog({ todoId, onClose, onDeleted, onEdit, c
           {detailError && <p role="alert">{detailError}</p>}
           {!selectedTodo && !detailError && <p role="status">할 일 상세 정보를 불러오는 중입니다.</p>}
           {selectedTodo && (isEditing ? (
-            <TodoFields todo={selectedTodo} titleInput={editTitleInput} />
+            <TodoFields todo={selectedTodo} titleInput={editTitleInput} saving={isSaving} />
           ) : (
             <dl className="todo-detail-fields">
               <div>
@@ -197,11 +218,12 @@ export default function TodoDetailDialog({ todoId, onClose, onDeleted, onEdit, c
               </div>
             </dl>
           ))}
+          {editError && <p role="alert">{editError}</p>}
           <div className="todo-form-actions">
             {isEditing ? (
               <>
-                <button key="cancel" type="button" onClick={() => setIsEditing(false)}>취소</button>
-                <button key="save" className="todo-add" type="submit">저장</button>
+                <button key="cancel" type="button" disabled={isSaving} onClick={() => { setEditError(''); setIsEditing(false) }}>취소</button>
+                <button key="save" className="todo-add" type="submit" disabled={isSaving}>{isSaving ? '저장 중…' : '저장'}</button>
               </>
             ) : (
               <>

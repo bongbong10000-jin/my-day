@@ -1,0 +1,4 @@
+project_id = "my-day"
+
+[functions.account-recovery]
+verify_jwt = false

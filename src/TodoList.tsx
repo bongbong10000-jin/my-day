@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import TodoDetailDialog from './TodoDetailDialog'
 import TodoRegistration from './TodoRegistration'
-import { fetchTodos, formatDate, useTodoRefresh } from './todos'
+import { fetchTodos, formatDate, notifyTodoChanged, updateTodo, useTodoRefresh } from './todos'
 import type { Todo } from './todos'
 import './TodoList.css'
 
@@ -14,7 +14,7 @@ const filters = [
 type Filter = (typeof filters)[number]['id']
 const maxPageSize = 5
 
-export default function TodoList() {
+export default function TodoList({ ownerId }: { ownerId: string }) {
   const [todos, setTodos] = useState<Todo[]>([])
   const [listResult, setListResult] = useState<{ revision: number; error: string }>()
   const newTodoId = useRef<string | null>(null)
@@ -23,6 +23,9 @@ export default function TodoList() {
   const [rowLimit, setRowLimit] = useState(3)
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
+  const [completionError, setCompletionError] = useState('')
+  const [pendingCompletions, setPendingCompletions] = useState<string[]>([])
+  const completionRequests = useRef(new Set<string>())
   const [selection, setSelection] = useState<{ id: string; confirmDelete?: boolean } | null>(null)
   const revision = useTodoRefresh()
   const isListLoading = !listResult || listResult.revision !== revision
@@ -41,7 +44,7 @@ export default function TodoList() {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    fetchTodos(signal).then((loaded) => {
+    fetchTodos(ownerId, signal).then((loaded) => {
       if (signal.aborted) return
       setTodos(loaded)
       setListResult({ revision, error: '' })
@@ -57,10 +60,27 @@ export default function TodoList() {
       if (!signal.aborted) setListResult({ revision, error: '할 일 목록을 불러오지 못했습니다.' })
     })
     return () => controller.abort()
-  }, [revision])
+  }, [ownerId, revision])
 
-  function setCompleted(id: string, checked: boolean) {
-    setTodos((current) => current.map((todo) => todo.id === id ? { ...todo, completed: checked } : todo))
+  async function setCompleted(id: string, checked: boolean) {
+    const requests = completionRequests.current
+    if (requests.has(id)) return
+    requests.add(id)
+    setPendingCompletions([...requests])
+    setCompletionError('')
+    try {
+      const updated = await updateTodo(ownerId, id, {
+        is_completed: checked,
+        completed_at: checked ? new Date().toISOString() : null,
+      })
+      setTodos((current) => current.map((todo) => todo.id === id ? { ...todo, completed: updated.completed } : todo))
+      notifyTodoChanged()
+    } catch {
+      setCompletionError('할 일의 완료 상태를 저장하지 못했습니다.')
+    } finally {
+      requests.delete(id)
+      setPendingCompletions([...requests])
+    }
   }
 
   function handleRegistered(id: string) {
@@ -79,11 +99,13 @@ export default function TodoList() {
   return (
     <main className="dashboard todo-list-page">
       <h1>할 일 목 록</h1>
-      <TodoRegistration onOpen={() => setStatus('')} onRegistered={handleRegistered} />
+      <TodoRegistration ownerId={ownerId} onOpen={() => setStatus('')} onRegistered={handleRegistered} />
       <div role="status">{status}</div>
+      {completionError && <p role="alert">{completionError}</p>}
       {selection && (
         <TodoDetailDialog
           key={selection.id}
+          ownerId={ownerId}
           todoId={selection.id}
           confirmDelete={selection.confirmDelete}
           onClose={() => setSelection(null)}
@@ -132,7 +154,8 @@ export default function TodoList() {
             return (
               <li className="todo-item" key={id}>
                 <div className="todo-item-main">
-                  <input type="checkbox" aria-label={title} checked={completed} onChange={(event) => setCompleted(id, event.target.checked)} />
+                  <input type="checkbox" aria-label={title} checked={completed} disabled={pendingCompletions.includes(id)}
+                    onChange={(event) => { void setCompleted(id, event.target.checked) }} />
                   <button className="todo-item-title" type="button" aria-haspopup="dialog" onClick={() => {
                     setStatus('')
                     setSelection({ id })

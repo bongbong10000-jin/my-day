@@ -14,7 +14,8 @@
 .header-inner {
   display: flex;
   align-items: center;
-  gap: clamp(24px, calc(6.8 * var(--layout-unit)), 114px);
+  flex-wrap: wrap;
+  gap: 8px clamp(12px, 3vw, 40px);
   padding: clamp(10px, calc(.9 * var(--layout-unit)), 16px) clamp(16px, 4vw, 52px);
 }
 
@@ -63,6 +64,88 @@
   text-decoration: none;
 }
 .navigation [aria-current] { color: #39421b; background: #eaeccf; }
+
+.header-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: min(100%, 325px);
+  margin-inline-start: auto;
+  font-size: .875rem;
+}
+.header-account-controls {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, auto) auto;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.header-account a,
+.header-account button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #d5c5b4;
+  border-radius: 10px;
+  background: #eaeccf;
+  color: #39421b;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+.header-account button:enabled { cursor: pointer; }
+.header-account button:disabled { opacity: .65; }
+.header-account .header-account-toggle {
+  min-height: 0;
+  justify-content: center;
+  padding-inline: 8px;
+  background: rgb(234 236 207 / 72%);
+}
+.header-account-toggle svg,
+.header-account-menu svg { width: 1.15em; height: 1.15em; }
+.header-account-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.header-account-menu {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  display: grid;
+  width: max-content;
+  padding: 4px;
+  border: 1px solid #d5c5b4;
+  border-radius: 10px;
+  background: #fffdfb;
+  box-shadow: 0 4px 12px #351d0d26;
+}
+.header-account-menu[hidden] { display: none; }
+.header-account-menu a,
+.header-account-menu button {
+  gap: 8px;
+  border-color: transparent;
+  background: transparent;
+}
+.header-account-menu a:hover,
+.header-account-menu button:enabled:hover { background: #eaeccf; }
+.header-account :focus-visible { outline: 2px solid #566532; outline-offset: 2px; }
+.header-user { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.header-user svg { width: 23px; height: 23px; color: #c47d46; }
+.header-user-details {
+  display: flex;
+  flex-direction: column;
+  row-gap: 0;
+  min-width: 0;
+  margin-block: 0;
+  padding-block: 0;
+  line-height: 1;
+}
+.header-user strong, .header-user span { display: block; overflow-wrap: anywhere; }
+.header-user span { color: #6b5c50; }
+.header-auth-error { flex-basis: 100%; color: #843d32; text-align: end; }
 
 .dashboard {
   padding: clamp(32px, calc(3.5 * var(--layout-unit)), 46px)
@@ -153,6 +236,39 @@
 }
 
 .card-title { gap: .6em; font-size: clamp(23px, calc(2.55 * var(--layout-unit)), 44px); font-weight: 800; }
+.dashboard-shortcut,
+.dashboard .diary {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.dashboard-shortcut {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: inherit;
+}
+.dashboard-shortcut > span {
+  display: flex;
+  align-items: center;
+  gap: .2em;
+  margin-inline-start: auto;
+  color: #684f3d;
+  font-size: clamp(12px, 1.25vw, 17px);
+  white-space: nowrap;
+}
+.dashboard-shortcut > span svg { width: 1em; height: 1em; color: inherit; }
+.dashboard-grid .todos { position: relative; }
+.todos .dashboard-shortcut::after {
+  position: absolute;
+  inset: 0;
+  border-radius: clamp(22px, calc(2.35 * var(--layout-unit)), 40px);
+  content: '';
+}
+.dashboard-shortcut:hover > span,
+.dashboard .diary:hover h3 { text-decoration: underline; }
+.dashboard-shortcut:focus-visible,
+.dashboard .diary:focus-visible { outline: 2px solid #684f3d; outline-offset: 3px; }
 .todo-count {
   align-self: center;
   gap: .7em;
@@ -168,7 +284,8 @@
 .dated-todos { display: grid; gap: 6px; }
 .todos > .dated-todos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .dated-todos[hidden] { display: none; }
-.dated-todos button {
+.dated-todos button,
+.dashboard-todo-title {
   min-height: 44px;
   max-width: 100%;
   padding: 4px 0;
@@ -180,6 +297,7 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+.dashboard-todo-title { display: block; cursor: inherit; }
 .dated-todos button:hover { text-decoration: underline; }
 .dated-todos [aria-label="완료"] { color: #527332; font-weight: 700; }
 
@@ -216,6 +334,7 @@
 .diary-list { flex: 1; display: grid; grid-auto-rows: 1fr; gap: clamp(8px, 1vw, 18px); }
 .diary {
   display: flex;
+  height: 100%;
   justify-content: space-between;
   align-items: center;
   gap: 12px;

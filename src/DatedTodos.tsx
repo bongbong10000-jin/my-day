@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { DiaryDetails } from './DiaryList'
+import { useDiaries } from './diaries'
+import type { Diary } from './diaries'
 import TodoDetailDialog from './TodoDetailDialog'
 import TodoRegistration from './TodoRegistration'
 import { useTodos } from './todos'
@@ -13,7 +16,7 @@ function dateKey(date: Date) {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
-function DatedTodoList({ todos }: { todos: Todo[] }) {
+function DatedTodoList({ ownerId, todos }: { ownerId: string; todos: Todo[] }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [status, setStatus] = useState('')
 
@@ -35,6 +38,7 @@ function DatedTodoList({ todos }: { todos: Todo[] }) {
       {selectedId && (
         <TodoDetailDialog
           key={selectedId}
+          ownerId={ownerId}
           todoId={selectedId}
           onClose={() => setSelectedId(null)}
           onDeleted={() => setStatus('할 일이 삭제되었습니다.')}
@@ -44,9 +48,27 @@ function DatedTodoList({ todos }: { todos: Todo[] }) {
   )
 }
 
-export function DashboardTodos() {
-  const { todos, isLoading, error } = useTodos()
-  const completed = todos.filter((todo) => todo.completed).length
+export function DashboardTodos({ ownerId }: { ownerId: string }) {
+  const [today, setToday] = useState(() => new Date())
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+  const todayKey = dateKey(today)
+  const nextDayAt = tomorrow.getTime()
+  const { todos, isLoading, error } = useTodos(ownerId)
+  const todaysTodos = todos.filter((todo) => todo.date === todayKey)
+  const completed = todos.filter((todo) => todo.completed === true).length
+  const inProgress = todos.length - completed
+
+  useEffect(() => {
+    const refreshDate = () => setToday(new Date())
+    const timer = window.setTimeout(refreshDate, Math.max(0, nextDayAt - Date.now()))
+    window.addEventListener('pageshow', refreshDate)
+    window.addEventListener('focus', refreshDate)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pageshow', refreshDate)
+      window.removeEventListener('focus', refreshDate)
+    }
+  }, [nextDayAt])
 
   return (
     <>
@@ -54,16 +76,24 @@ export function DashboardTodos() {
         : error ? <p role="alert">할 일을 불러오지 못했습니다.</p>
         : (
           <>
-            <p className="todo-count">전체 {todos.length}개 · 진행 중 {todos.length - completed}개 · 완료 {completed}개</p>
-            {todos.length === 0 && <p role="status">등록된 할 일이 없습니다.</p>}
+            <p className="todo-count">전체 {todos.length}개 · 진행 중 {inProgress}개 · 완료 {completed}개</p>
+            {todaysTodos.length === 0 && <p role="status">오늘 등록된 할 일이 없습니다.</p>}
           </>
         )}
-      <DatedTodoList todos={todos} />
+      <ul className="dated-todos" hidden={todaysTodos.length === 0}>
+        {todaysTodos.map(({ id, title, completed }) => (
+          <li key={id}>
+            <span className="dashboard-todo-title">
+              {completed ? <><span aria-label="완료">✓</span> <s>{title}</s></> : title}
+            </span>
+          </li>
+        ))}
+      </ul>
     </>
   )
 }
 
-export function CalendarTodos({ today }: { today: Date }) {
+export function CalendarTodos({ ownerId, today }: { ownerId: string; today: Date }) {
   const [selectedDate, setSelectedDate] = useState(today)
   const [registrationStatus, setRegistrationStatus] = useState('')
   const year = selectedDate.getFullYear()
@@ -71,7 +101,10 @@ export function CalendarTodos({ today }: { today: Date }) {
   const first = new Date(year, month, 1)
   const next = new Date(year, month + 1, 1)
   const lastDay = new Date(year, month + 1, 0).getDate()
-  const { todos, isLoading, error } = useTodos(dateKey(first), dateKey(next))
+  const start = dateKey(first)
+  const end = dateKey(next)
+  const { todos, isLoading, error } = useTodos(ownerId, start, end)
+  const { result: diaryResult } = useDiaries(ownerId, { start, end })
   const byDate = new Map<string, Todo[]>()
   for (const todo of todos) {
     const sameDay = byDate.get(todo.date)
@@ -80,6 +113,13 @@ export function CalendarTodos({ today }: { today: Date }) {
   }
   const selectedKey = dateKey(selectedDate)
   const selectedTodos = byDate.get(selectedKey) ?? []
+  const diariesByDate = new Map<string, Diary[]>()
+  for (const diary of diaryResult?.diaries ?? []) {
+    const sameDay = diariesByDate.get(diary.date)
+    if (sameDay) sameDay.push(diary)
+    else diariesByDate.set(diary.date, [diary])
+  }
+  const selectedDiaries = diariesByDate.get(selectedKey) ?? []
   const todayKey = dateKey(today)
 
   return (
@@ -98,12 +138,13 @@ export function CalendarTodos({ today }: { today: Date }) {
             const date = new Date(year, month, index + 1)
             const key = dateKey(date)
             const dayTodos = byDate.get(key) ?? []
+            const diaryCount = diariesByDate.get(key)?.length ?? 0
             return (
               <button
                 key={key}
                 type="button"
                 className="calendar-day"
-                aria-label={`${fullDate.format(date)}${dayTodos.length ? `, 할 일 ${dayTodos.length}개` : ''}`}
+                aria-label={`${fullDate.format(date)}${dayTodos.length ? `, 할 일 ${dayTodos.length}개` : ''}${diaryCount ? `, 일기 ${diaryCount}개` : ''}`}
                 aria-pressed={key === selectedKey}
                 aria-current={key === todayKey ? 'date' : undefined}
                 onClick={() => setSelectedDate(date)}
@@ -115,6 +156,7 @@ export function CalendarTodos({ today }: { today: Date }) {
                     {dayTodos.length > 1 && <span>+{dayTodos.length - 1}</span>}
                   </span>
                 )}
+                {diaryCount > 0 && <span className="calendar-preview" aria-hidden="true"><span>일기 {diaryCount}개</span></span>}
               </button>
             )
           })}
@@ -124,6 +166,7 @@ export function CalendarTodos({ today }: { today: Date }) {
         <div className="calendar-date-actions">
           <h2 id="calendar-date">{fullDate.format(selectedDate)}</h2>
           <TodoRegistration
+            ownerId={ownerId}
             defaultDate={selectedKey}
             onOpen={() => setRegistrationStatus('')}
             onRegistered={(_id, date) => {
@@ -138,8 +181,44 @@ export function CalendarTodos({ today }: { today: Date }) {
           : selectedTodos.length === 0 && (
             <p role="status">{todos.length ? '선택한 날짜에 등록된 할 일이 없습니다.' : '이 달에 등록된 할 일이 없습니다.'}</p>
           )}
-        <DatedTodoList key={selectedKey} todos={selectedTodos} />
+        <DatedTodoList key={selectedKey} ownerId={ownerId} todos={selectedTodos} />
+        <section aria-labelledby="calendar-diaries-title">
+          <h3 id="calendar-diaries-title">일기</h3>
+          {!diaryResult ? <p role="status">일기를 불러오는 중입니다.</p>
+            : diaryResult.error ? <p role="alert">일기를 불러오지 못했습니다.</p>
+            : selectedDiaries.length ? <CalendarDiaryList key={selectedKey} diaries={selectedDiaries} />
+            : <p>선택한 날짜에 작성한 일기가 없습니다.</p>}
+        </section>
       </section>
     </main>
+  )
+}
+
+function CalendarDiaryList({ diaries }: { diaries: Diary[] }) {
+  const [selectedId, setSelectedId] = useState<string>()
+  const selected = diaries.find((diary) => diary.id === selectedId)
+  const dialog = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    if (selectedId && !dialog.current?.open) dialog.current?.showModal()
+  }, [selectedId])
+
+  return (
+    <>
+      <ul className="dated-todos">
+        {diaries.map((diary) => (
+          <li key={diary.id}><button type="button" aria-haspopup="dialog" onClick={() => setSelectedId(diary.id)}>{diary.title}</button></li>
+        ))}
+      </ul>
+      {selected && (
+        <dialog ref={dialog} className="todo-add-dialog" aria-labelledby="calendar-diary-detail" onClose={() => setSelectedId(undefined)}>
+          <div className="todo-add-form">
+            <h2 id="calendar-diary-detail">일기 상세</h2>
+            <DiaryDetails diary={selected} />
+            <div className="todo-form-actions"><button type="button" onClick={() => dialog.current?.close()}>닫기</button></div>
+          </div>
+        </dialog>
+      )}
+    </>
   )
 }

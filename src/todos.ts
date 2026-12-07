@@ -36,7 +36,7 @@ function toTodo(row: TodoRow): Todo {
   }
 }
 
-export async function fetchTodos(signal: AbortSignal, start?: string, end?: string) {
+export async function fetchTodos(ownerId: string, signal: AbortSignal, start?: string, end?: string) {
   if (!supabase) throw new Error('Supabase is not configured')
 
   const todos: Todo[] = []
@@ -45,6 +45,7 @@ export async function fetchTodos(signal: AbortSignal, start?: string, end?: stri
   while (!signal.aborted) {
     const query = supabase.from('todos')
       .select(`${listColumns},created_at`)
+      .eq('user_id', ownerId)
       .order('created_at', { ascending: true, nullsFirst: true })
       .order('id')
       .limit(batchSize)
@@ -67,11 +68,12 @@ export async function fetchTodos(signal: AbortSignal, start?: string, end?: stri
   return todos
 }
 
-export async function fetchTodo(id: string, signal: AbortSignal) {
+export async function fetchTodo(ownerId: string, id: string, signal: AbortSignal) {
   if (!supabase) throw new Error('Supabase is not configured')
 
   const { data, error } = await supabase.from('todos')
     .select(`${listColumns},description`)
+    .eq('user_id', ownerId)
     .eq('id', id)
     .abortSignal(signal)
     .maybeSingle()
@@ -79,11 +81,12 @@ export async function fetchTodo(id: string, signal: AbortSignal) {
   return data ? toTodo(data) : null
 }
 
-export async function deleteTodo(id: string) {
+export async function deleteTodo(ownerId: string, id: string) {
   if (!supabase) throw new Error('Supabase is not configured')
 
   const { data, error } = await supabase.from('todos')
     .delete()
+    .eq('user_id', ownerId)
     .eq('id', id)
     .select('id')
     .maybeSingle()
@@ -91,12 +94,32 @@ export async function deleteTodo(id: string) {
   if (!data) throw new Error('The todo was not deleted')
 }
 
+export async function updateTodo(ownerId: string, id: string, values: Partial<{
+  title: string
+  due_date: string | null
+  description: string | null
+  is_completed: boolean
+  completed_at: string | null
+}>) {
+  if (!supabase) throw new Error('Supabase is not configured')
+
+  const { data, error } = await supabase.from('todos').update(values)
+    .eq('user_id', ownerId).eq('id', id).select(`${listColumns},description`).single()
+  if (error) throw error
+  return toTodo(data)
+}
+
 const changeKey = 'my-day.todo-change'
 
-export function notifyTodoChanged(action: 'registered' | 'deleted', id: string) {
+export function clearTodoChangeMarker() {
+  try { localStorage.removeItem(changeKey) } catch { /* Storage may be unavailable. */ }
+}
+
+export function notifyTodoChanged() {
   window.dispatchEvent(new Event(changeKey))
   try {
-    localStorage.setItem(changeKey, `${action}:${id}`)
+    localStorage.setItem(changeKey, String(Date.now()))
+    clearTodoChangeMarker()
   } catch {
     // Screen navigation still loads current data if browser storage is unavailable.
   }
@@ -108,7 +131,7 @@ export function useTodoRefresh() {
   useEffect(() => {
     const refresh = () => setRevision((current) => current + 1)
     const onStorage = (event: StorageEvent) => {
-      if (event.key === changeKey) refresh()
+      if (event.key === changeKey && event.newValue !== null) refresh()
     }
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) refresh()
@@ -126,9 +149,10 @@ export function useTodoRefresh() {
   return revision
 }
 
-export function useTodos(start?: string, end?: string) {
+export function useTodos(ownerId: string, start?: string, end?: string) {
   const revision = useTodoRefresh()
   const [result, setResult] = useState<{
+    ownerId: string
     start?: string
     end?: string
     revision: number
@@ -139,15 +163,15 @@ export function useTodos(start?: string, end?: string) {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    fetchTodos(signal, start, end).then((todos) => {
-      if (!signal.aborted) setResult({ start, end, revision, todos, error: false })
+    fetchTodos(ownerId, signal, start, end).then((todos) => {
+      if (!signal.aborted) setResult({ ownerId, start, end, revision, todos, error: false })
     }).catch(() => {
-      if (!signal.aborted) setResult({ start, end, revision, todos: [], error: true })
+      if (!signal.aborted) setResult({ ownerId, start, end, revision, todos: [], error: true })
     })
     return () => controller.abort()
-  }, [start, end, revision])
+  }, [ownerId, start, end, revision])
 
-  if (result && result.start === start && result.end === end && result.revision === revision) {
+  if (result && result.ownerId === ownerId && result.start === start && result.end === end && result.revision === revision) {
     return { todos: result.todos, isLoading: false, error: result.error }
   }
   return { todos: [], isLoading: true, error: false }

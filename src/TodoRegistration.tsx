@@ -5,12 +5,13 @@ import { supabase } from './supabase'
 import { notifyTodoChanged, readTodoFields } from './todos'
 
 type Props = {
+  ownerId: string
   defaultDate?: string
   onOpen: () => void
   onRegistered: (id: string, date: string) => void
 }
 
-export default function TodoRegistration({ defaultDate, onOpen, onRegistered }: Props) {
+export default function TodoRegistration({ ownerId, defaultDate, onOpen, onRegistered }: Props) {
   const addDialog = useRef<HTMLDialogElement>(null)
   const addForm = useRef<HTMLFormElement>(null)
   const saveInFlight = useRef(false)
@@ -43,6 +44,7 @@ export default function TodoRegistration({ defaultDate, onOpen, onRegistered }: 
     let registeredId: string
     try {
       const { data, error } = await supabase.from('todos').insert({
+        user_id: ownerId,
         title: fields.title,
         due_date: fields.date || null,
         description: fields.details || null,
@@ -59,7 +61,7 @@ export default function TodoRegistration({ defaultDate, onOpen, onRegistered }: 
     }
 
     onRegistered(registeredId, fields.date)
-    notifyTodoChanged('registered', registeredId)
+    notifyTodoChanged()
     form.reset()
     closeAddForm()
   }
