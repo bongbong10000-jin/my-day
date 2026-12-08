@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { deleteDiaryById, DiarySessionError, useDiaries, writeDiary } from './diaries'
-import type { Diary, DiaryFields } from './diaries'
+import type { FormEvent, ReactNode, Ref } from 'react'
+import DiaryHistoricalWeather from './DiaryHistoricalWeather'
+import { DiaryPlaceName } from './RegionName'
+import { useRegionName } from './regions'
+import { deleteDiaryById, DiarySessionError, saveDiaryHistory, useDiaries, writeDiary } from './diaries'
+import type { Diary, DiaryFields, DiaryHistory } from './diaries'
+import { localDateKey, useDiaryWeather } from './useDiaryWeather'
+import { diaryWeatherOptions, getDiaryWeatherLabel, parseDiaryCoordinates } from './weather'
 import './DiaryList.css'
 
 type DialogMode = { kind: 'create' } | { kind: 'detail' | 'edit'; id: string }
@@ -22,13 +27,16 @@ const pictureOptions = {
     ['🤩', '아주 좋음'], ['😊', '좋음'], ['😐', '보통'],
     ['😟', '걱정됨'], ['😢', '슬픔'], ['😡', '화남'],
   ],
-  weather: [
-    ['☀️', '맑음'], ['🌤️', '구름 조금'], ['☁️', '흐림'], ['🌧️', '비'],
-    ['⛈️', '뇌우'], ['🌨️', '눈'], ['🌫️', '안개'], ['💨', '강풍'],
-  ],
+  weather: diaryWeatherOptions,
 } as const
 
-function PictureChoices({ name, label, value }: { name: 'mood' | 'weather'; label: string; value?: string }) {
+function PictureChoices({ name, label, value, onChange, children }: {
+  name: 'mood' | 'weather'
+  label: ReactNode
+  value?: string
+  onChange?: (value: string) => void
+  children?: ReactNode
+}) {
   const options: readonly (readonly [string, string])[] = pictureOptions[name]
 
   return (
@@ -38,78 +46,131 @@ function PictureChoices({ name, label, value }: { name: 'mood' | 'weather'; labe
       <div className={`diary-picture-options diary-picture-options--${name}`}>
         {options.map(([picture, text]) => (
           <label key={text}>
-            <input type="radio" name={name} value={text} defaultChecked={value === text} />
+            <input type="radio" name={name} value={text}
+              checked={onChange ? value === text : undefined}
+              defaultChecked={onChange ? undefined : value === text}
+              onClick={onChange && value === text ? () => onChange(text) : undefined}
+              onChange={onChange ? () => onChange(text) : undefined} />
             <span><span aria-hidden="true">{picture}</span>{text}</span>
           </label>
         ))}
       </div>
+      {children}
     </fieldset>
   )
 }
 
-function PlaceField({ value }: { value?: string }) {
-  const [place, setPlace] = useState(value ?? '')
-  const [status, setStatus] = useState('')
-  const [locating, setLocating] = useState(false)
-  const request = useRef(0)
+function DiaryFormFields({ diary, titleInput, onHistory, onHistoryBusy }: {
+  diary?: Diary
+  titleInput: Ref<HTMLInputElement>
+  onHistory: (history: DiaryHistory) => void
+  onHistoryBusy: (busy: boolean) => void
+}) {
+  const lookup = useDiaryWeather(diary?.date ?? '', diary?.place ?? '', diary?.weather ?? '', true)
+  const [history, setHistory] = useState(diary?.history)
+  const past = Boolean(lookup.date && lookup.date < lookup.today)
+  const place = lookup.place.trim()
+  const placeCoordinates = parseDiaryCoordinates(place)
+  const region = useRegionName(placeCoordinates)
+  const matchingHistory = [history, diary?.history].find((entry) => entry?.date === lookup.date && entry.place === place)
+  const knownCoordinates = [history, diary?.history].find((entry) => entry?.place === place)?.coordinates
+  const reading = lookup.weather
 
-  useEffect(() => () => { request.current += 1 }, [])
-
-  function locate() {
-    if (!navigator.geolocation) {
-      setStatus('이 환경에서는 현재 위치를 확인할 수 없습니다.')
-      return
+  return fields.map(({ name, label, required }) => {
+    if (name === 'mood') return <PictureChoices key={name} name={name} label={label} value={diary?.mood} />
+    if (name === 'weather') {
+      return (
+        <PictureChoices key={name} name={name}
+          value={lookup.selectedWeather ?? (matchingHistory && getDiaryWeatherLabel(matchingHistory.reading.code))}
+          onChange={lookup.selectWeather}
+          label={<span className="diary-weather-heading">
+            {label}
+            {!past && <button type="button" onClick={lookup.refresh} disabled={lookup.busy || !lookup.canRefresh}
+              aria-describedby="diary-weather-privacy">
+              날씨 불러오기
+            </button>}
+          </span>}>
+          {past && !lookup.needsPastLocationConfirmation && <DiaryHistoricalWeather key={JSON.stringify([lookup.date, place])}
+            date={lookup.date} today={lookup.today} place={place} saved={matchingHistory} coordinates={knownCoordinates}
+            onBusy={onHistoryBusy} onReading={(result) => { setHistory(result); onHistory(result) }} />}
+          <div className="diary-weather-reading" role="status">
+            {reading ? (
+              <p>
+                {lookup.reportedWeather ?? '날씨 정보 없음'} · {reading.kind === 'current'
+                  ? `현재 ${reading.temperature}℃`
+                  : `최고 ${reading.high}℃ / 최저 ${reading.low}℃`}
+              </p>
+            ) : lookup.message ? <p>{lookup.message}</p> : lookup.needsPastLocationConfirmation
+              ? <p>현재 위치를 이 과거 일기의 장소로 사용하려면 ‘현재 위치 확인’을 눌러 주세요.</p> : null}
+          </div>
+          <p className="diary-weather-note" id="diary-weather-privacy">
+            날씨와 지역 이름을 확인하기 위해 장소의 위도와 경도를 Open-Meteo와 카카오에 전송합니다.
+          </p>
+          {!past && <p className="diary-weather-note">
+            날씨 제공: <a href="https://open-meteo.com/">Open-Meteo</a>
+            {' · '}<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+            {' · '}날씨 코드를 한글로 변환했습니다.
+          </p>}
+        </PictureChoices>
+      )
+    }
+    if (name === 'place') {
+      return (
+        <div key={name} className="diary-place-field">
+          <label>
+            {label}
+            <input value={placeCoordinates ? region.name ?? '' : lookup.place}
+              placeholder={placeCoordinates ? region.label : undefined}
+              onChange={(event) => lookup.changePlace(event.currentTarget.value)} />
+            <input type="hidden" name={name} value={lookup.place} />
+          </label>
+          <button type="button" onClick={lookup.useCurrentLocation} disabled={lookup.busy}
+            aria-describedby="diary-weather-privacy">현재 위치 확인</button>
+          {placeCoordinates && <span className="diary-weather-note" aria-live="polite">
+            {!region.name && region.label}
+            {region.failed && <button type="button" className="region-retry" onClick={region.retry}>다시 조회</button>}
+          </span>}
+        </div>
+      )
     }
 
-    const id = ++request.current
-    setLocating(true)
-    setStatus('현재 위치를 확인하는 중입니다.')
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (id !== request.current) return
-        setPlace(`위도 ${coords.latitude.toFixed(5)}, 경도 ${coords.longitude.toFixed(5)}`)
-        setStatus('현재 위치를 입력했습니다.')
-        setLocating(false)
-      },
-      ({ code }) => {
-        if (id !== request.current) return
-        setStatus(code === 1
-          ? '위치 접근이 허용되지 않았습니다. 장소를 직접 입력할 수 있습니다.'
-          : '현재 위치를 확인하지 못했습니다. 다시 시도하거나 장소를 직접 입력해 주세요.')
-        setLocating(false)
-      },
-      { timeout: 10000 },
-    )
-  }
-
-  return (
-    <div className="diary-place-field">
-      <label>
-        장소
-        <input name="place" value={place} onChange={(event) => {
-          request.current += 1
-          setLocating(false)
-          setStatus('')
-          setPlace(event.currentTarget.value)
-        }} />
+    return (
+      <label key={name}>
+        {label}
+        {name === 'content' ? (
+          <textarea name={name} rows={5} required={required} defaultValue={diary?.content}
+            onInput={(event) => event.currentTarget.setCustomValidity('')} />
+        ) : name === 'date' ? (
+          <input name={name} type="date" required={required} max="9999-12-31" value={lookup.date}
+            onChange={(event) => lookup.changeDate(event.currentTarget.value)} />
+        ) : (
+          <input name={name} type="text" required={required} defaultValue={diary?.title}
+            ref={titleInput} pattern={String.raw`.*\S.*`} />
+        )}
       </label>
-      <button type="button" onClick={locate} disabled={locating}>현재 위치 확인</button>
-      {status && <p role="status">{status}</p>}
-    </div>
-  )
+    )
+  })
 }
 
 function formatDate(date: string) {
   return dateFormat.format(new Date(`${date}T00:00:00Z`))
 }
 
-export function DiaryDetails({ diary }: { diary: Diary }) {
+export function DiaryDetails({ diary, historicalWeather }: { diary: Diary; historicalWeather?: ReactNode }) {
   return (
     <dl className="todo-detail-fields">
       {fields.map(({ name, label }) => (
         <div key={name}>
           <dt>{label}</dt>
-          <dd>{name === 'date' ? <time dateTime={diary.date}>{formatDate(diary.date)}</time> : diary[name] || '—'}</dd>
+          <dd>
+            {name === 'date' ? <time dateTime={diary.date}>{formatDate(diary.date)}</time>
+              : name === 'place' ? <DiaryPlaceName place={diary.place} />
+                : name === 'weather' && historicalWeather ? <p>선택한 날씨 · {diary.weather || '—'}</p> : diary[name] || '—'}
+            {name === 'place' && parseDiaryCoordinates(diary.place) && <p className="diary-weather-note">
+              지역 이름을 확인하기 위해 저장된 좌표를 카카오에 전송합니다.
+            </p>}
+            {name === 'weather' && historicalWeather}
+          </dd>
         </div>
       ))}
     </dl>
@@ -117,13 +178,15 @@ export function DiaryDetails({ diary }: { diary: Diary }) {
 }
 
 export default function DiaryList({ ownerId }: { ownerId: string }) {
-  const { result, setResult } = useDiaries(ownerId)
+  const { result, setResult, replaceDiary } = useDiaries(ownerId, { withHistory: true })
   const diaries = result?.diaries ?? []
   const [mode, setMode] = useState<DialogMode | null>(() => {
     const id = new URLSearchParams(window.location.search).get('diary')
     return id ? { kind: 'detail', id } : null
   })
   const [saving, setSaving] = useState(false)
+  const [historyBusy, setHistoryBusy] = useState(false)
+  const draftHistory = useRef<DiaryHistory>(undefined)
   const saveInFlight = useRef(false)
   const [writeError, setWriteError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
@@ -156,7 +219,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
 
   async function saveDiary(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saveInFlight.current) return
+    if (saveInFlight.current || historyBusy) return
     const form = event.currentTarget
     const data = new FormData(form)
     const values = Object.fromEntries(
@@ -178,7 +241,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
     setSaving(true)
     setWriteError('')
     try {
-      const diary = await writeDiary(ownerId, values, selected?.id)
+      const diary = await writeDiary(ownerId, values, selected?.id, { snapshot: draftHistory.current, previous: selected })
       setResult({ diaries: [...diaries.filter(({ id }) => id !== diary.id), diary], error: false })
       if (selected) setMode({ kind: 'detail', id: diary.id })
       else closeDialog()
@@ -213,9 +276,15 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
       <h1>일기 목록</h1>
       <button ref={addButton} className="todo-add" type="button" aria-haspopup="dialog"
         disabled={!result}
-        onClick={() => setMode({ kind: 'create' })}>
+        onClick={() => {
+          draftHistory.current = undefined
+          setMode({ kind: 'create' })
+        }}>
         + 일기 작성
       </button>
+      {diaries.some(({ place }) => parseDiaryCoordinates(place)) && <p className="diary-weather-note">
+        지역 이름을 확인하기 위해 저장된 좌표를 카카오에 전송합니다.
+      </p>}
 
       {sortedDiaries.length ? (
         <ul className="diary-cards" aria-label="일기 목록">
@@ -223,11 +292,18 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
             <li key={diary.id} className="diary-card">
               <div>
                 <h2>{diary.title}</h2>
-                <p>{diary.content}</p>
+                <p className="diary-card-content">{diary.content}</p>
+                <dl className="diary-card-meta">
+                  <div><dt>기분</dt><dd>{diary.mood || '—'}</dd></div>
+                  <div><dt>날씨</dt><dd>{(diary.history && getDiaryWeatherLabel(diary.history.reading.code)) || diary.weather || '—'}
+                    {diary.history && ` · 최고 ${diary.history.reading.high}℃ / 최저 ${diary.history.reading.low}℃`}
+                  </dd></div>
+                  <div><dt>장소</dt><dd><DiaryPlaceName place={diary.place} /></dd></div>
+                </dl>
               </div>
               <div className="diary-card-actions">
                 <time dateTime={diary.date}>{formatDate(diary.date)}</time>
-                <button type="button" aria-label={`${diary.title} 상세`} aria-haspopup="dialog"
+                <button className="diary-card-open" type="button" aria-label={`${diary.title} 상세`} aria-haspopup="dialog"
                   onClick={() => setMode({ kind: 'detail', id: diary.id })}>
                   상세
                 </button>
@@ -250,30 +326,19 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
           <form key={activeMode.kind} className="todo-add-form" onSubmit={isDetail ? undefined : saveDiary}>
             <h2 ref={detailHeading} id="diary-dialog-title" tabIndex={-1}>{dialogTitle}</h2>
             {isDetail && selected ? (
-              <DiaryDetails diary={selected} />
+              <DiaryDetails diary={selected} historicalWeather={
+                <DiaryHistoricalWeather key={JSON.stringify([selected.id, selected.date, selected.place])}
+                  date={selected.date} today={localDateKey()} place={selected.place} saved={selected.history}
+                  storageAvailable={selected.historyStorage}
+                  onReading={async (history, signal) => {
+                    if (!selected.historyStorage) return
+                    const updated = await saveDiaryHistory(ownerId, selected.id, history, signal)
+                    if (!signal.aborted) replaceDiary(updated)
+                  }} />
+              } />
             ) : (
-              fields.map(({ name, label, required }) => {
-                if (name === 'mood' || name === 'weather') {
-                  return <PictureChoices key={name} name={name} label={label} value={selected?.[name]} />
-                }
-                if (name === 'place') return <PlaceField key={name} value={selected?.place} />
-
-                return (
-                  <label key={name}>
-                    {label}
-                    {name === 'content' ? (
-                      <textarea name={name} rows={5} required={required} defaultValue={selected?.content}
-                        onInput={(event) => event.currentTarget.setCustomValidity('')} />
-                    ) : (
-                      <input name={name} required={required} defaultValue={selected?.[name]}
-                        ref={name === 'title' ? titleInput : undefined}
-                        type={name === 'date' ? 'date' : 'text'}
-                        max={name === 'date' ? '9999-12-31' : undefined}
-                        pattern={name === 'title' ? String.raw`.*\S.*` : undefined} />
-                    )}
-                  </label>
-                )
-              })
+              <DiaryFormFields diary={selected} titleInput={titleInput}
+                onHistory={(history) => { draftHistory.current = history }} onHistoryBusy={setHistoryBusy} />
             )}
             {writeError && <p role="alert">{writeError}</p>}
             <div className="todo-form-actions">
@@ -283,6 +348,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
                   <button type="button" disabled={saving} onClick={closeDialog}>닫기</button>
                   <button className="todo-add" type="button" disabled={saving} onClick={() => {
                     setWriteError('')
+                    draftHistory.current = undefined
                     setMode({ kind: 'edit', id: selected.id })
                   }}>수정</button>
                 </>
@@ -293,7 +359,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
                     if (selected) setMode({ kind: 'detail', id: selected.id })
                     else closeDialog()
                   }}>취소</button>
-                  <button className="todo-add" type="submit" disabled={saving}>{saving ? '저장 중…' : selected ? '저장' : '등록하기'}</button>
+                  <button className="todo-add" type="submit" disabled={saving || historyBusy}>{saving ? '저장 중…' : selected ? '저장' : '등록하기'}</button>
                 </>
               )}
             </div>

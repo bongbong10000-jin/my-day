@@ -5,11 +5,12 @@
 }
 
 .diary-card {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: clamp(12px, 2vw, 24px);
-  padding: clamp(12px, 2vw, 24px);
+  padding: clamp(9px, 1.4vw, 16px) clamp(12px, 2vw, 24px);
   border: 1px solid var(--todo-border);
   border-radius: 16px;
   background: var(--todo-card);
@@ -21,12 +22,13 @@
 }
 
 .diary-card p,
-.diary-card time {
+.diary-card time,
+.diary-card-meta {
   color: #6b5c50;
   font-size: clamp(13px, 1.3vw, 17px);
 }
 
-.diary-card p {
+.diary-card-content {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -35,6 +37,38 @@
   white-space: pre-wrap;
   margin-top: 4px;
 }
+
+.diary-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 1rem;
+  margin: 4px 0 0;
+  overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.diary-card-meta > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  min-inline-size: 0;
+}
+
+.diary-card-meta > div + div::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -.5rem;
+  inset-block: .2em;
+  border-inline-start: 1px solid var(--todo-border);
+}
+
+.diary-card-meta dt { flex-shrink: 0; font-weight: 700; }
+.diary-card-meta dd { margin: 0; }
+.diary-card-open::after { content: ''; position: absolute; inset: 0; }
+.diary-card-meta .region-retry { position: relative; z-index: 1; }
+.region-retry { margin-inline-start: .5em; font: inherit; }
 
 .diary-card-actions {
   display: flex;
@@ -51,6 +85,32 @@
 }
 
 .diary-picture-field legend { padding: 0; margin-bottom: 4px; }
+.diary-picture-field legend:has(.diary-weather-heading) { width: 100%; }
+
+.diary-weather-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.diary-weather-heading button:disabled { opacity: .65; }
+.diary-weather-reading p,
+.diary-weather-note { margin-top: 5px; font-size: 13px; }
+.diary-weather-note { color: #6b5c50; }
+.diary-weather-note a { color: inherit; }
+
+.diary-historical-weather {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.diary-historical-weather [role="status"]:empty { display: none; }
+.diary-place-matches { display: grid; gap: 4px; }
+.diary-place-matches button { text-align: start; }
 
 .diary-picture-options {
   display: grid;
@@ -100,7 +160,6 @@
 
 .diary-place-field label { flex: 1 1 180px; }
 .diary-place-field button:disabled { cursor: wait; opacity: .65; }
-.diary-place-field p { flex-basis: 100%; font-size: 13px; }
 
 @media (max-width: 680px) {
   .diary-card-actions {

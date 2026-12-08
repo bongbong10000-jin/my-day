@@ -2,3 +2,9 @@ project_id = "my-day"
 
 [functions.account-recovery]
 verify_jwt = false
+
+[functions.diary-place-search]
+verify_jwt = false
+
+[functions.region-name]
+verify_jwt = false

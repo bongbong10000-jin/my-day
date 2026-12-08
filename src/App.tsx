@@ -7,14 +7,11 @@ import DiaryList from './DiaryList'
 import Profile from './Profile'
 import { useDiaries } from './diaries'
 import TodoList from './TodoList'
+import WeatherCard from './WeatherCard'
 import { CalendarTodos, DashboardTodos } from './DatedTodos'
 import { supabase } from './supabase'
 import { clearTodoChangeMarker } from './todos'
 import './App.css'
-
-const dashboard = {
-  weather: { temperature: 12, condition: '맑음' },
-}
 
 const recentDiaryDate = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', timeZone: 'UTC' })
 
@@ -30,7 +27,6 @@ const icons = {
   check: <><circle cx="12" cy="12" r="11" fill="currentColor" stroke="none" /><path stroke="white" strokeWidth="2.5" d="m7 12 3.5 3.5L18 8" /></>,
   chevron: <path d="m9 5 7 7-7 7" />,
   dropdown: <path d="m6 9 6 6 6-6" />,
-  sun: <><circle cx="12" cy="12" r="6.6" fill="currentColor" stroke="none" /><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2 2m11.6 11.6 2 2m0-15.6-2 2M6.2 17.8l-2 2" /></>,
 } satisfies Record<string, ReactNode>
 
 function Icon({ name, className }: { name: keyof typeof icons; className?: string }) {
@@ -239,8 +235,6 @@ function PrivateScreen({ ownerId, view, today }: { ownerId: string; view: string
 }
 
 function Home({ ownerId, today }: { ownerId?: string; today: Date }) {
-  const { weather } = dashboard
-
   return (
     <main className="dashboard">
       <section className="banner" aria-labelledby="banner-title">
@@ -249,13 +243,7 @@ function Home({ ownerId, today }: { ownerId?: string; today: Date }) {
       </section>
 
       <div className="dashboard-grid">
-        <section className="card weather" aria-labelledby="weather-title">
-          <div className="weather-symbol"><Icon name="sun" /></div>
-          <div className="weather-copy">
-            <h2 id="weather-title">오늘의 날씨</h2>
-            <p>{weather.temperature}도 - {weather.condition}</p>
-          </div>
-        </section>
+        <WeatherCard />
 
         <section className="card todos" aria-labelledby="todos-title">
           <h2 className="card-title" id="todos-title">
