@@ -13,7 +13,7 @@ export type WeatherState =
   | { status: 'error'; message: string }
   | { status: 'ready'; weather: CurrentWeather }
 
-const refreshInterval = 15 * 60_000
+export const currentWeatherRefreshInterval = 15 * 60_000
 export const locationDenied = '위치 접근이 차단되어 있습니다. 브라우저에서 위치 접근을 허용한 뒤 다시 시도해 주세요.'
 const missingWeather = '날씨 응답에 필요한 정보가 없습니다. 다시 시도해 주세요.'
 const forecastUrl = 'https://api.open-meteo.com/v1/forecast'
@@ -84,8 +84,8 @@ function readCurrent(data: WeatherResponse | null) {
   return { temperature: temperature_2m, code: weather_code }
 }
 
-async function fetchWeather(coordinates: Coordinates, signal: AbortSignal): Promise<CurrentWeather> {
-  const data = await requestWeather(forecastUrl, coordinates, { current: 'temperature_2m,weather_code,is_day' }, signal)
+export async function fetchWeather(coordinates: Coordinates, signal: AbortSignal, timezone = 'auto'): Promise<CurrentWeather> {
+  const data = await requestWeather(forecastUrl, coordinates, { current: 'temperature_2m,weather_code,is_day', timezone }, signal)
   const reading = readCurrent(data)
   const { is_day, time } = data?.current ?? {}
   if ((is_day !== 0 && is_day !== 1)
@@ -94,6 +94,79 @@ async function fetchWeather(coordinates: Coordinates, signal: AbortSignal): Prom
   }
 
   return { coordinates, ...reading, isDay: is_day === 1, time }
+}
+
+const weatherConditions = [
+  { codes: [0], label: '맑음', icon: '☀️', nightIcon: '🌙' },
+  { codes: [1, 2], label: '구름조금', icon: '🌤️', nightIcon: '🌙☁️' },
+  { codes: [3], label: '흐림', icon: '☁️' },
+  { codes: [45, 48], label: '안개', icon: '🌫️' },
+  { codes: [51, 53, 55, 56, 57], label: '이슬비', icon: '🌧️' },
+  { codes: [61, 63, 65, 66, 67], label: '비', icon: '🌧️' },
+  { codes: [71, 73, 75, 77], label: '눈', icon: '🌨️' },
+  { codes: [80, 81, 82], label: '소나기', icon: '🌦️', nightIcon: '🌧️' },
+  { codes: [85, 86], label: '눈 소나기', icon: '🌨️' },
+  { codes: [95, 96, 99], label: '뇌우', icon: '⛈️' },
+]
+
+export function getWeatherCondition(code: number, isDay = true) {
+  const condition = weatherConditions.find(({ codes }) => codes.includes(code))
+  if (!condition) return undefined
+  return { label: condition.label, icon: isDay ? condition.icon : condition.nightIcon ?? condition.icon }
+}
+
+export const calendarWeatherTimezone = 'Asia/Seoul'
+const dayMilliseconds = 86_400_000
+const seoulDateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: calendarWeatherTimezone, dateStyle: 'short' })
+
+export function seoulDateKey(date: Date) {
+  return seoulDateFormat.format(date)
+}
+
+export async function fetchCalendarHistory(
+  coordinates: Coordinates, start: string, end: string, today: string, signal: AbortSignal,
+) {
+  const lastPastDate = new Date(Date.parse(today) - dayMilliseconds).toISOString().slice(0, 10)
+  const last = end < lastPastDate ? end : lastPastDate
+  const readings = new Map<string, number>()
+  if (start > last) return readings
+
+  const parameters = { daily: 'weather_code', timezone: calendarWeatherTimezone }
+  function collect(data: WeatherResponse | null, from: string, through: string) {
+    const { time, weather_code: codes } = data?.daily ?? {}
+    if (!Array.isArray(time) || !Array.isArray(codes)) return
+    time.forEach((date: unknown, index) => {
+      const code: unknown = codes[index]
+      if (typeof date === 'string' && date >= from && date <= through && !readings.has(date)
+        && typeof code === 'number' && Number.isInteger(code)) readings.set(date, code)
+    })
+  }
+
+  collect(await requestWeather(archiveUrl, coordinates, { ...parameters, start_date: start, end_date: last }, signal), start, last)
+  let missingFrom: string | undefined
+  let missingThrough: string | undefined
+  const recentStart = Math.max(Date.parse(start), Date.parse(today) - 92 * dayMilliseconds)
+  const lastTime = Date.parse(last)
+  for (let day = recentStart; day <= lastTime; day += dayMilliseconds) {
+    const date = new Date(day).toISOString().slice(0, 10)
+    if (!readings.has(date)) {
+      missingFrom ??= date
+      missingThrough = date
+    }
+  }
+  if (missingFrom && missingThrough) {
+    signal.throwIfAborted()
+    try {
+      const recent = await requestWeather(forecastUrl, coordinates, {
+        ...parameters, start_date: missingFrom, end_date: missingThrough,
+      }, signal)
+      collect(recent, missingFrom, missingThrough)
+    } catch (error) {
+      // Keep the historical days already loaded if only the fallback service fails.
+      if (signal.aborted || !readings.size) throw error
+    }
+  }
+  return readings
 }
 
 export type DiaryWeather =
@@ -178,7 +251,7 @@ export async function fetchHistoricalDiaryWeather(
   throw new Error('선택한 날짜와 장소의 과거 날씨 데이터가 없습니다.')
 }
 
-export function watchCurrentWeather(update: (state: WeatherState) => void) {
+export function watchCurrentWeather(update: (state: WeatherState) => void, requestConsent = false) {
   const controller = new AbortController()
   const { signal } = controller
   let pending = false
@@ -205,7 +278,7 @@ export function watchCurrentWeather(update: (state: WeatherState) => void) {
     } finally {
       pending = false
       if (!signal.aborted && located) {
-        timer = setTimeout(() => void refresh(), refreshInterval)
+        timer = setTimeout(() => void refresh(), currentWeatherRefreshInterval)
       }
     }
   }
@@ -214,7 +287,7 @@ export function watchCurrentWeather(update: (state: WeatherState) => void) {
     const permission = await getLocationPermission()
     if (signal.aborted) return
     if (permission === 'denied') update({ status: 'error', message: locationDenied })
-    else if (permission === 'granted' || !navigator.geolocation) void refresh()
+    else if (!navigator.geolocation || (permission === 'granted' && !requestConsent)) void refresh()
     else update({ status: 'permission' })
   }
 

@@ -319,10 +319,26 @@
   text-align: start;
 }
 .calendar-day[aria-pressed="true"] { background: var(--todo-selected); }
-.calendar-day[aria-current="date"] > :first-child { color: #527332; text-decoration: underline; }
+.calendar-day-heading { display: flex; align-items: baseline; justify-content: space-between; }
+.calendar-day-weather { font-size: .85em; line-height: 1; }
+.calendar-day[aria-current="date"] .calendar-day-heading > :first-child { color: #527332; text-decoration: underline; }
 .calendar-preview { display: flex; min-width: 0; gap: 3px; font-size: clamp(10px, 1.25vw, 14px); }
 .calendar-preview > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-preview > :nth-child(2) { flex: none; }
+.calendar-weather-actions {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+}
+.calendar-weather-actions > button {
+  box-sizing: border-box;
+  block-size: 2rem;
+  margin-inline-start: 0;
+  justify-self: stretch;
+}
+.calendar-weather-actions > p { grid-column: 2; }
+.calendar-weather-controls p { margin-block: 0; }
 
 .diaries {
   grid-area: diaries;

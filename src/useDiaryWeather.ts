@@ -19,6 +19,7 @@ export function useDiaryWeather(initialDate: string, initialPlace: string, initi
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [needsPastLocationConfirmation, setNeedsPastLocationConfirmation] = useState(false)
+  const [locatedPlace, setLocatedPlace] = useState<string>()
   const request = useRef<AbortController | null>(null)
   const currentPlace = useRef<{ text: string; approvedDate: string } | null>(null)
 
@@ -36,6 +37,10 @@ export function useDiaryWeather(initialDate: string, initialPlace: string, initi
     const requiresConfirmation = past && currentPlace.current?.text === place && currentPlace.current.approvedDate !== date
     let coordinates = parseDiaryCoordinates(place)
     const needsCurrentLocation = usingLocationButton || !place.trim()
+
+    if (managedHistory && needsCurrentLocation && mode === 'auto') return
+    if (managedHistory && needsCurrentLocation && mode === 'refresh'
+      && !window.confirm('현재 위치의 위도와 경도를 Open-Meteo에 전송하여 날씨를 조회할까요?')) return
 
     if (!usingLocationButton && place.trim() && !coordinates) {
       setMessage('장소를 위도, 경도 형식으로 입력하거나 현재 위치를 확인해 주세요.')
@@ -74,6 +79,7 @@ export function useDiaryWeather(initialDate: string, initialPlace: string, initi
         if (usingLocationButton || past) {
           const text = `위도 ${coordinates.latitude.toFixed(5)}, 경도 ${coordinates.longitude.toFixed(5)}`
           currentPlace.current = { text, approvedDate: past ? date : '' }
+          setLocatedPlace(text)
           setPlace(text)
           setNeedsPastLocationConfirmation(false)
           // Use the same coordinates for this lookup and future lookups of the saved place.
@@ -131,6 +137,7 @@ export function useDiaryWeather(initialDate: string, initialPlace: string, initi
   const reportedWeather = weather ? getDiaryWeatherLabel(weather.code) : undefined
   return {
     date, today, place, weather, message, busy, needsPastLocationConfirmation,
+    usingCurrentLocation: locatedPlace === place,
     reportedWeather, selectedWeather: manualWeather ?? reportedWeather, selectWeather,
     canRefresh: Boolean(date && date <= today),
     changeDate(value: string) {
@@ -141,6 +148,7 @@ export function useDiaryWeather(initialDate: string, initialPlace: string, initi
     },
     changePlace(value: string) {
       clearLookup()
+      setLocatedPlace(undefined)
       setPlace(value)
       checkPastLocationConfirmation(date, value)
     },

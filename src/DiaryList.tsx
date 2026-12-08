@@ -71,7 +71,9 @@ function DiaryFormFields({ diary, titleInput, onHistory, onHistoryBusy }: {
   const past = Boolean(lookup.date && lookup.date < lookup.today)
   const place = lookup.place.trim()
   const placeCoordinates = parseDiaryCoordinates(place)
-  const region = useRegionName(placeCoordinates)
+  const [approvedPlace, setApprovedPlace] = useState<string>()
+  const regionApproved = lookup.usingCurrentLocation || approvedPlace === place
+  const region = useRegionName(regionApproved ? placeCoordinates : null)
   const matchingHistory = [history, diary?.history].find((entry) => entry?.date === lookup.date && entry.place === place)
   const knownCoordinates = [history, diary?.history].find((entry) => entry?.place === place)?.coordinates
   const reading = lookup.weather
@@ -120,15 +122,18 @@ function DiaryFormFields({ diary, titleInput, onHistory, onHistoryBusy }: {
           <label>
             {label}
             <input value={placeCoordinates ? region.name ?? '' : lookup.place}
-              placeholder={placeCoordinates ? region.label : undefined}
+            placeholder={placeCoordinates ? regionApproved ? region.label : '저장된 위치' : undefined}
               onChange={(event) => lookup.changePlace(event.currentTarget.value)} />
             <input type="hidden" name={name} value={lookup.place} />
           </label>
           <button type="button" onClick={lookup.useCurrentLocation} disabled={lookup.busy}
             aria-describedby="diary-weather-privacy">현재 위치 확인</button>
           {placeCoordinates && <span className="diary-weather-note" aria-live="polite">
-            {!region.name && region.label}
-            {region.failed && <button type="button" className="region-retry" onClick={region.retry}>다시 조회</button>}
+            {regionApproved && !region.name && region.label}
+            {!regionApproved && <button type="button" className="region-retry" aria-describedby="diary-weather-privacy"
+              onClick={() => setApprovedPlace(place)}>지역명 조회</button>}
+            {region.canRetry && <button type="button" className="region-retry" onClick={region.retry}>다시 조회</button>}
+            {region.name && <>지역명 제공 <a href="https://map.kakao.com/">카카오맵</a></>}
           </span>}
         </div>
       )
@@ -167,7 +172,7 @@ export function DiaryDetails({ diary, historicalWeather }: { diary: Diary; histo
               : name === 'place' ? <DiaryPlaceName place={diary.place} />
                 : name === 'weather' && historicalWeather ? <p>선택한 날씨 · {diary.weather || '—'}</p> : diary[name] || '—'}
             {name === 'place' && parseDiaryCoordinates(diary.place) && <p className="diary-weather-note">
-              지역 이름을 확인하기 위해 저장된 좌표를 카카오에 전송합니다.
+              지역명 조회를 누르면 저장된 위도와 경도를 카카오에 전송합니다. 지역명 제공 <a href="https://map.kakao.com/">카카오맵</a>
             </p>}
             {name === 'weather' && historicalWeather}
           </dd>
@@ -283,7 +288,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
         + 일기 작성
       </button>
       {diaries.some(({ place }) => parseDiaryCoordinates(place)) && <p className="diary-weather-note">
-        지역 이름을 확인하기 위해 저장된 좌표를 카카오에 전송합니다.
+        지역명 조회를 누르면 저장된 위도와 경도를 카카오에 전송합니다. 지역명 제공 <a href="https://map.kakao.com/">카카오맵</a>
       </p>}
 
       {sortedDiaries.length ? (

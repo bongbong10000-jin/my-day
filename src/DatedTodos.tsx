@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { DiaryDetails } from './DiaryList'
 import { useDiaries } from './diaries'
 import type { Diary } from './diaries'
+import { useRegionName } from './regions'
 import TodoDetailDialog from './TodoDetailDialog'
 import TodoRegistration from './TodoRegistration'
+import { useCalendarWeather } from './useCalendarWeather'
 import { useTodos } from './todos'
 import type { Todo } from './todos'
+import { getWeatherCondition } from './weather'
 
 const weekdays = ['일', '월', '화', '수', '목', '금', '토']
 const fullDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'full' })
@@ -103,6 +106,8 @@ export function CalendarTodos({ ownerId, today }: { ownerId: string; today: Date
   const lastDay = new Date(year, month + 1, 0).getDate()
   const start = dateKey(first)
   const end = dateKey(next)
+  const weather = useCalendarWeather(start, dateKey(new Date(year, month, lastDay)))
+  const region = useRegionName(weather.coordinates)
   const { todos, isLoading, error } = useTodos(ownerId, start, end)
   const { result: diaryResult } = useDiaries(ownerId, { start, end })
   const byDate = new Map<string, Todo[]>()
@@ -139,17 +144,22 @@ export function CalendarTodos({ ownerId, today }: { ownerId: string; today: Date
             const key = dateKey(date)
             const dayTodos = byDate.get(key) ?? []
             const diaryCount = diariesByDate.get(key)?.length ?? 0
+            const code = key === weather.today ? weather.current?.code : weather.history?.get(key)
+            const condition = code === undefined ? undefined : getWeatherCondition(code, key === weather.today ? weather.current?.isDay : true)
             return (
               <button
                 key={key}
                 type="button"
                 className="calendar-day"
-                aria-label={`${fullDate.format(date)}${dayTodos.length ? `, 할 일 ${dayTodos.length}개` : ''}${diaryCount ? `, 일기 ${diaryCount}개` : ''}`}
+                aria-label={`${fullDate.format(date)}${dayTodos.length ? `, 할 일 ${dayTodos.length}개` : ''}${diaryCount ? `, 일기 ${diaryCount}개` : ''}${condition ? `, 날씨 ${condition.label}` : ''}`}
                 aria-pressed={key === selectedKey}
                 aria-current={key === todayKey ? 'date' : undefined}
                 onClick={() => setSelectedDate(date)}
               >
-                <span>{index + 1}</span>
+                <span className="calendar-day-heading">
+                  <span>{index + 1}</span>
+                  {condition && <span className="calendar-day-weather" title={condition.label} aria-hidden="true">{condition.icon}</span>}
+                </span>
                 {dayTodos.length > 0 && (
                   <span className="calendar-preview" aria-hidden="true">
                     <span>{dayTodos[0].title}</span>
@@ -160,6 +170,25 @@ export function CalendarTodos({ ownerId, today }: { ownerId: string; today: Date
               </button>
             )
           })}
+        </div>
+        <div className="calendar-weather-controls">
+          <div className="calendar-weather-actions">
+            <button type="button" disabled={weather.locating} aria-describedby="calendar-weather-location" onClick={weather.useLocation}>
+              {weather.coordinates ? '위치 다시 확인' : '위치 사용'}
+            </button>
+            <p className="weather-note" id="calendar-weather-location">
+              날짜별 날씨와 지역명을 표시하기 위해 현재 위치의 위도와 경도를 Open-Meteo와 카카오에 전송합니다.
+            </p>
+            {weather.coordinates && <>
+              {region.canRetry && <button type="button" className="region-retry" aria-describedby="calendar-weather-region"
+                onClick={region.retry}>다시 조회</button>}
+              <p id="calendar-weather-region">날씨 조회 기준 지역 · <span aria-live="polite">{region.label}</span></p>
+            </>}
+          </div>
+          {(weather.locationError || weather.error || weather.loading) && <p role="status">
+            {weather.locationError || weather.error || (weather.locating ? '현재 위치를 확인하는 중입니다.' : '날씨를 불러오는 중입니다.')}
+          </p>}
+          {weather.error && <button type="button" onClick={weather.retry}>날씨 다시 조회</button>}
         </div>
       </section>
       <section className="card calendar-card" aria-labelledby="calendar-date">
@@ -190,6 +219,12 @@ export function CalendarTodos({ ownerId, today }: { ownerId: string; today: Date
             : <p>선택한 날짜에 작성한 일기가 없습니다.</p>}
         </section>
       </section>
+      <footer className="weather-note">
+        날씨 제공 <a href="https://open-meteo.com/">Open-Meteo</a>
+        {' · '}<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+        {' · '}날씨 코드를 아이콘으로 변환했습니다.
+        {weather.coordinates && <> · 지역명 제공 <a href="https://map.kakao.com/">카카오맵</a></>}
+      </footer>
     </main>
   )
 }

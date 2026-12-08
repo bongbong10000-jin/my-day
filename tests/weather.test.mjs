@@ -14,7 +14,7 @@ test('dashboard styles place weather at the upper right and stack it first on na
   assert.match(wide, /\.weather-header,\s*\.weather-reading\s*\{[^}]*flex-wrap: wrap/)
 })
 
-function setup(t, permission = 'granted') {
+function setup(t, permission = 'granted', requestConsent = false) {
   const states = []
   const requests = []
   const locations = []
@@ -31,7 +31,7 @@ function setup(t, permission = 'granted') {
     return new Promise((resolve, reject) => requests.push({ url, options, resolve, reject }))
   })
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const watcher = watchCurrentWeather((state) => states.push(state))
+  const watcher = watchCurrentWeather((state) => states.push(state), requestConsent)
   t.after(watcher.stop)
   return { watcher, states, requests, locations }
 }
@@ -106,6 +106,20 @@ test('previously denied permission stops automatic lookup', async (t) => {
   await setImmediate()
   assert.equal(states.at(-1).status, 'error')
   assert.equal(locations.length, 0)
+  assert.equal(requests.length, 0)
+})
+
+test('home waits for the location button even when browser permission was previously granted', async (t) => {
+  const { watcher, states, locations, requests } = setup(t, 'granted', true)
+  await setImmediate()
+  assert.equal(states.at(-1).status, 'permission')
+  assert.equal(locations.length, 0)
+  assert.equal(requests.length, 0)
+  watcher.refresh()
+  assert.equal(locations.length, 1)
+  locations[0].failure({ code: 1 })
+  await setImmediate()
+  assert.equal(states.at(-1).status, 'error')
   assert.equal(requests.length, 0)
 })
 

@@ -1,29 +1,21 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { watchCurrentWeather } from './weather'
-import type { WeatherState } from './weather'
-import { RegionName } from './RegionName'
+import { getWeatherCondition, watchCurrentWeather } from './weather'
+import type { Coordinates, WeatherState } from './weather'
+import { useRegionName } from './regions'
 
-const conditions = [
-  { codes: [0], label: '맑음', icon: '☀️', nightIcon: '🌙' },
-  { codes: [1, 2], label: '구름조금', icon: '🌤️', nightIcon: '🌙☁️' },
-  { codes: [3], label: '흐림', icon: '☁️' },
-  { codes: [45, 48], label: '안개', icon: '🌫️' },
-  { codes: [51, 53, 55, 56, 57], label: '이슬비', icon: '🌧️' },
-  { codes: [61, 63, 65, 66, 67], label: '비', icon: '🌧️' },
-  { codes: [71, 73, 75, 77], label: '눈', icon: '🌨️' },
-  { codes: [80, 81, 82], label: '소나기', icon: '🌦️', nightIcon: '🌧️' },
-  { codes: [85, 86], label: '눈 소나기', icon: '🌨️' },
-  { codes: [95, 96, 99], label: '뇌우', icon: '⛈️' },
-]
-
-export default function WeatherCard() {
+export default function WeatherCard({ guest }: { guest: boolean }) {
   const titleId = useId()
   const privacyId = useId()
   const [state, setState] = useState<WeatherState>({ status: 'checking' })
+  const [coordinates, setCoordinates] = useState<Coordinates>()
+  const region = useRegionName(coordinates, 'home', guest)
   const watcher = useRef<ReturnType<typeof watchCurrentWeather> | null>(null)
 
   useEffect(() => {
-    const subscription = watchCurrentWeather(setState)
+    const subscription = watchCurrentWeather((next) => {
+      setState(next)
+      if (next.status === 'ready') setCoordinates(next.weather.coordinates)
+    }, true)
     watcher.current = subscription
     return () => {
       subscription.stop()
@@ -33,10 +25,10 @@ export default function WeatherCard() {
 
   const busy = state.status === 'checking' || state.status === 'locating' || state.status === 'loading'
   const weather = state.status === 'ready' ? state.weather : null
-  const condition = weather && conditions.find(({ codes }) => codes.includes(weather.code))
+  const condition = weather && getWeatherCondition(weather.code, weather.isDay)
   const message = {
     checking: '위치 권한을 확인하는 중입니다.',
-    permission: '현재 위치의 날씨를 보려면 위치 접근을 허용해 주세요.',
+    permission: '현재 위치의 날씨를 보려면 위치 사용을 눌러 주세요.',
     locating: '현재 위치를 확인하는 중입니다.',
     loading: '날씨 정보를 불러오는 중입니다.',
     error: state.status === 'error' ? state.message : '',
@@ -59,11 +51,12 @@ export default function WeatherCard() {
         {weather ? (
           <>
             <p className="weather-location">
-              현재 위치 · <RegionName coordinates={weather.coordinates} />
+              현재 위치 · {region.label}
+              {region.canRetry && <button type="button" className="region-retry" onClick={region.retry}>다시 조회</button>}
             </p>
             <p className="weather-reading">
               <span className="weather-symbol" aria-hidden="true">
-                {(weather.isDay ? condition?.icon : condition?.nightIcon ?? condition?.icon) ?? '❔'}
+                {condition?.icon ?? '❔'}
               </span>
               <strong>{weather.temperature}℃</strong>
               <span>{condition?.label ?? '날씨 정보 없음'} · {weather.isDay ? '주간' : '야간'}</span>
@@ -78,6 +71,7 @@ export default function WeatherCard() {
         날씨 제공: <a href="https://open-meteo.com/">Open-Meteo</a>
         {' · '}<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
         {' · '}날씨 코드를 한글 문구로 변환했습니다.
+        {region.name && <> · 지역명 제공 <a href="https://map.kakao.com/">카카오맵</a></>}
       </footer>
     </section>
   )

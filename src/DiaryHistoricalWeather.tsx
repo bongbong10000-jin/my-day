@@ -3,7 +3,6 @@ import { searchDiaryPlaces } from './diaries'
 import type { DiaryHistory, DiaryPlace } from './diaries'
 import { diaryWeatherOptions, fetchHistoricalDiaryWeather, getDiaryWeatherLabel, parseDiaryCoordinates } from './weather'
 import type { Coordinates } from './weather'
-import { DiaryPlaceName } from './RegionName'
 
 type Props = {
   date: string
@@ -87,7 +86,7 @@ export default function DiaryHistoricalWeather({ date, today, place, saved, stor
   return (
     <div className="diary-historical-weather">
       <div className="diary-weather-heading">
-        <p>{date && <time dateTime={date}>{date}</time>}{place && <> · <DiaryPlaceName place={place} /></>}</p>
+        <p>{date && <time dateTime={date}>{date}</time>}{place && !parseDiaryCoordinates(place) && ` · ${place}`}</p>
         <button type="button" disabled={busy || !canLookUp || !selectedCoordinates}
           onClick={() => {
             initialLookup.current = false

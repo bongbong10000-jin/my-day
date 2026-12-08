@@ -8,6 +8,8 @@ import Profile from './Profile'
 import { useDiaries } from './diaries'
 import TodoList from './TodoList'
 import WeatherCard from './WeatherCard'
+import { DiaryPlaceName } from './RegionName'
+import { parseDiaryCoordinates } from './weather'
 import { CalendarTodos, DashboardTodos } from './DatedTodos'
 import { supabase } from './supabase'
 import { clearTodoChangeMarker } from './todos'
@@ -243,7 +245,7 @@ function Home({ ownerId, today }: { ownerId?: string; today: Date }) {
       </section>
 
       <div className="dashboard-grid">
-        <WeatherCard />
+        <WeatherCard guest={!ownerId} />
 
         <section className="card todos" aria-labelledby="todos-title">
           <h2 className="card-title" id="todos-title">
@@ -262,7 +264,7 @@ function Home({ ownerId, today }: { ownerId?: string; today: Date }) {
               <span>일기 목록 <Icon name="chevron" /></span>
             </a>
           </h2>
-          {ownerId ? <RecentDiaries ownerId={ownerId} /> : <p>로그인 후 일기를 확인할 수 있습니다.</p>}
+          {ownerId ? <RecentDiaries key={ownerId} ownerId={ownerId} /> : <p>로그인 후 일기를 확인할 수 있습니다.</p>}
         </section>
       </div>
     </main>
@@ -271,27 +273,39 @@ function Home({ ownerId, today }: { ownerId?: string; today: Date }) {
 
 function RecentDiaries({ ownerId }: { ownerId: string }) {
   const { result } = useDiaries(ownerId, { limit: 2 })
+  const [approved, setApproved] = useState(false)
   if (!result) return <p role="status">일기를 불러오는 중입니다.</p>
   if (result.error) return <p role="alert">일기를 불러오지 못했습니다.</p>
   if (result.diaries.length === 0) return <p>작성한 일기가 없습니다.</p>
 
   return (
-    <ul className="diary-list">
-      {result.diaries.map((diary) => (
-        <li key={diary.id}>
-          <a className="diary" href={`${diariesHref}&diary=${encodeURIComponent(diary.id)}`}>
-            <div>
-              <h3>{diary.title}</h3>
-              <p>
-                <time dateTime={diary.date}>{recentDiaryDate.format(new Date(`${diary.date}T00:00:00Z`))}</time>
-                {diary.weather && ` - ${diary.weather}`}
-              </p>
-            </div>
-            <Icon name="chevron" />
-          </a>
-        </li>
-      ))}
-    </ul>
+    <>
+      {result.diaries.some(({ place }) => parseDiaryCoordinates(place)) && <p className="weather-note" id="recent-diary-location">
+        지역명 조회를 누르면 최근 일기의 저장된 위도와 경도를 카카오에 전송합니다.
+        {' '}지역명 제공 <a href="https://map.kakao.com/">카카오맵</a>
+        {!approved && <button type="button" className="region-retry" aria-describedby="recent-diary-location"
+          onClick={() => setApproved(true)}>지역명 조회</button>}
+      </p>}
+      <ul className="diary-list">
+        {result.diaries.map((diary) => (
+          <li key={diary.id}>
+            <a className="diary" href={`${diariesHref}&diary=${encodeURIComponent(diary.id)}`}>
+              <div>
+                <h3>{diary.title}</h3>
+                <p>
+                  <time dateTime={diary.date}>{recentDiaryDate.format(new Date(`${diary.date}T00:00:00Z`))}</time>
+                  {diary.weather && ` - ${diary.weather}`}
+                  {diary.place && (approved || !parseDiaryCoordinates(diary.place)) && <>
+                    {' · '}<DiaryPlaceName place={diary.place} approved={approved} interactive={false} />
+                  </>}
+                </p>
+              </div>
+              <Icon name="chevron" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
