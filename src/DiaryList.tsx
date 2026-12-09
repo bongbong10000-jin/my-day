@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode, Ref } from 'react'
 import DiaryHistoricalWeather from './DiaryHistoricalWeather'
 import { DiaryPlaceName } from './RegionName'
+import DiaryPlaceSearch from './DiaryPlaceSearch'
+import CurrentAdministrativeRegion from './CurrentAdministrativeRegion'
 import { useRegionName } from './regions'
 import { deleteDiaryById, DiarySessionError, saveDiaryHistory, useDiaries, writeDiary } from './diaries'
 import type { Diary, DiaryFields, DiaryHistory } from './diaries'
@@ -62,9 +64,10 @@ function PictureChoices({ name, label, value, onChange, children }: {
   )
 }
 
-function DiaryFormFields({ diary, titleInput, historyBusy, onLookupBusy, onHistory, onHistoryBusy }: {
+function DiaryFormFields({ diary, titleInput, saving, historyBusy, onLookupBusy, onHistory, onHistoryBusy }: {
   diary?: Diary
   titleInput: Ref<HTMLInputElement>
+  saving: boolean
   historyBusy: boolean
   onLookupBusy: (busy: boolean) => void
   onHistory: (history: DiaryHistory) => void
@@ -79,8 +82,7 @@ function DiaryFormFields({ diary, titleInput, historyBusy, onLookupBusy, onHisto
   const past = Boolean(lookup.date && lookup.date < lookup.today)
   const place = lookup.place.trim()
   const placeCoordinates = parseDiaryCoordinates(place)
-  const [approvedPlace, setApprovedPlace] = useState<string>()
-  const regionApproved = lookup.usingCurrentLocation || approvedPlace === place
+  const regionApproved = lookup.usingCurrentLocation
   const region = useRegionName(regionApproved ? placeCoordinates : null)
   const matchingHistory = [history, diary?.history].find((entry) => entry?.date === lookup.date && entry.place === place)
   const knownCoordinates = [history, diary?.history].find((entry) => entry?.place === place)?.coordinates
@@ -140,11 +142,10 @@ function DiaryFormFields({ diary, titleInput, historyBusy, onLookupBusy, onHisto
             aria-describedby="diary-weather-privacy">현재 위치 확인</button>
           {placeCoordinates && <span className="diary-weather-note" aria-live="polite">
             {regionApproved && !region.name && region.label}
-            {!regionApproved && <button type="button" className="region-retry" aria-describedby="diary-weather-privacy"
-              onClick={() => setApprovedPlace(place)}>지역명 조회</button>}
             {region.canRetry && <button type="button" className="region-retry" onClick={region.retry}>다시 조회</button>}
             {region.name && <>지역명 제공 <a href="https://map.kakao.com/">카카오맵</a></>}
           </span>}
+          {!diary && <DiaryPlaceSearch saving={saving} />}
         </div>
       )
     }
@@ -181,12 +182,9 @@ export function DiaryDetails({ diary, historicalWeather }: { diary: Diary; histo
           <dt>{label}</dt>
           <dd>
             {name === 'date' ? <time dateTime={diary.date}>{formatDate(diary.date)}</time>
-              : name === 'place' ? <DiaryPlaceName place={diary.place} />
+              : name === 'place' ? (parseDiaryCoordinates(diary.place) ? '좌표로 저장된 장소' : diary.place || '—')
                 : name === 'weather' ? historicalWeather ? <p>선택한 날씨 · {savedWeather}</p> : savedWeather
                   : diary[name] || '—'}
-            {name === 'place' && parseDiaryCoordinates(diary.place) && <p className="diary-weather-note">
-              지역명 조회를 누르면 저장된 위도와 경도를 카카오에 전송합니다. 지역명 제공 <a href="https://map.kakao.com/">카카오맵</a>
-            </p>}
             {name === 'weather' && historicalWeather}
           </dd>
         </div>
@@ -244,6 +242,9 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
     const values = Object.fromEntries(
       fields.map(({ name }) => [name, String(data.get(name) ?? selected?.[name] ?? '').trim()]),
     ) as DiaryFields
+    if (activeMode?.kind === 'create') {
+      values.kakaoPlaceId = String(data.get('kakaoPlaceId') ?? '').trim()
+    }
 
     if (!values.content) {
       const content = form.elements.namedItem('content') as HTMLTextAreaElement
@@ -301,6 +302,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
         }}>
         + 일기 작성
       </button>
+      <CurrentAdministrativeRegion />
       {diaries.some(({ place }) => parseDiaryCoordinates(place)) && <p className="diary-weather-note">
         지역명 조회를 누르면 저장된 위도와 경도를 카카오에 전송합니다. 지역명 제공 <a href="https://map.kakao.com/">카카오맵</a>
       </p>}
@@ -356,7 +358,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
                   }} />
               } />
             ) : (
-              <DiaryFormFields diary={selected} titleInput={titleInput}
+              <DiaryFormFields diary={selected} titleInput={titleInput} saving={saving}
                 historyBusy={historyBusy} onLookupBusy={setLookupBusy}
                 onHistory={(history) => { draftHistory.current = history }} onHistoryBusy={setHistoryBusy} />
             )}

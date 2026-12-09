@@ -10,6 +10,7 @@ export type DiaryFields = {
   mood: string
   weather: string
   place: string
+  kakaoPlaceId?: string
 }
 
 export type DiaryHistory = HistoricalDiaryWeather & {
@@ -156,7 +157,10 @@ export async function writeDiary(ownerId: string, fields: DiaryFields, id?: stri
     const table = client.from('diaries')
     const payload = includeHistory ? { ...values, ...historyValues(snapshot) } : values
     let query = id ? table.update(payload).eq('user_id', ownerId).eq('id', id)
-      : table.insert({ ...payload, user_id: authorId })
+      : table.insert({
+        ...payload, user_id: authorId,
+        ...(fields.kakaoPlaceId ? { kakao_place_id: fields.kakaoPlaceId } : {}),
+      })
     if (id && history?.previous) {
       query = query.eq('diary_date', history.previous.date)
       query = history.previous.place ? query.eq('location', history.previous.place) : query.is('location', null)

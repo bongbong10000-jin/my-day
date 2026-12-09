@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import TodoDetailDialog from './TodoDetailDialog'
 import TodoRegistration from './TodoRegistration'
+import CurrentAdministrativeRegion from './CurrentAdministrativeRegion'
 import { fetchTodos, formatDate, notifyTodoChanged, updateTodo, useTodoRefresh } from './todos'
 import type { Todo } from './todos'
 import './TodoList.css'
@@ -100,6 +101,7 @@ export default function TodoList({ ownerId }: { ownerId: string }) {
     <main className="dashboard todo-list-page">
       <h1>할 일 목 록</h1>
       <TodoRegistration ownerId={ownerId} onOpen={() => setStatus('')} onRegistered={handleRegistered} />
+      <CurrentAdministrativeRegion />
       <div role="status">{status}</div>
       {completionError && <p role="alert">{completionError}</p>}
       {selection && (

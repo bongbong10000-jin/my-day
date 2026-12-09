@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { TodoFields } from './TodoDetailDialog'
+import CurrentAdministrativeRegion from './CurrentAdministrativeRegion'
 import { supabase } from './supabase'
 import { notifyTodoChanged, readTodoFields } from './todos'
 
@@ -17,6 +18,7 @@ export default function TodoRegistration({ ownerId, defaultDate, onOpen, onRegis
   const saveInFlight = useRef(false)
   const [isSaving, setIsSaving] = useState(false)
   const [addError, setAddError] = useState('')
+  const [locationSession, setLocationSession] = useState(0)
   const titleInput = useRef<HTMLInputElement>(null)
 
   function closeAddForm() {
@@ -74,6 +76,7 @@ export default function TodoRegistration({ ownerId, defaultDate, onOpen, onRegis
         aria-haspopup="dialog"
         onClick={() => {
           setAddError('')
+          setLocationSession((session) => session + 1)
           onOpen()
           addForm.current?.reset()
           addDialog.current?.showModal()
@@ -100,6 +103,7 @@ export default function TodoRegistration({ ownerId, defaultDate, onOpen, onRegis
         >
           <h2 id="todo-add-title">할 일 등록</h2>
           <TodoFields titleInput={titleInput} saving={isSaving} defaultDate={defaultDate} />
+          <CurrentAdministrativeRegion key={locationSession} />
           {addError && <p role="alert">{addError}</p>}
           <div className="todo-form-actions">
             <button type="button" onClick={closeAddForm} disabled={isSaving}>취소</button>

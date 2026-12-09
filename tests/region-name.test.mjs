@@ -111,10 +111,23 @@ test('browser shares in-flight requests, leaves settled names uncached and repor
       if (specifier === './supabase' && context.parentURL?.endsWith('/regions.ts')) {
         return { url: 'data:text/javascript,export const supabase = globalThis.testRegionClient', shortCircuit: true }
       }
+      if (specifier === './kakaoAdministrativeRegion.ts' && context.parentURL?.endsWith('/regions.ts')) {
+        return { url: 'data:text/javascript,export const lookupAdministrativeRegion = (...args) => globalThis.testRegionSdk(...args)', shortCircuit: true }
+      }
       return nextResolve(specifier, context)
     },
+    load(url, context, nextLoad) {
+      const loaded = nextLoad(url, context)
+      if (!url.endsWith('/regions.ts')) return loaded
+      return { ...loaded, source: Buffer.from(loaded.source).toString().replace('import.meta.env', 'globalThis.testRegionEnv') }
+    },
   })
-  t.after(() => { hooks.deregister(); delete globalThis.testRegionClient })
+  t.after(() => {
+    hooks.deregister()
+    delete globalThis.testRegionClient
+    delete globalThis.testRegionEnv
+    delete globalThis.testRegionSdk
+  })
   const { resolveRegionName } = await import('../src/regions.ts')
   const first = { latitude: 37.4026, longitude: 127.1045 }
   assert.deepEqual(await Promise.all([resolveRegionName(first), resolveRegionName({ ...first })]), [
@@ -128,4 +141,15 @@ test('browser shares in-flight requests, leaves settled names uncached and repor
   result = { error: new Error('offline') }
   assert.deepEqual(await resolveRegionName(first), { error: 'NETWORK' })
   assert.equal(calls.length, 3)
+
+  globalThis.testRegionEnv = { VITE_KAKAO_MAP_API_KEY: 'test-key' }
+  const sdk = globalThis.testRegionSdk = t.mock.fn(async () => '경기도 성남시 분당구 삼평동')
+  result = { error: { context: new Response(null, { status: 404 }) } }
+  assert.deepEqual(await resolveRegionName(first), { name: '경기도 성남시 분당구 삼평동' })
+  assert.deepEqual(sdk.mock.calls[0].arguments, [first, 'test-key'])
+  result = { error: new Error('offline') }
+  assert.deepEqual(await resolveRegionName(first), { name: '경기도 성남시 분당구 삼평동' })
+  result = { error: { context: Response.json({ error: 'REGION_QUOTA_EXCEEDED' }, { status: 429 }) } }
+  assert.deepEqual(await resolveRegionName(first), { error: 'REGION_QUOTA_EXCEEDED' })
+  assert.equal(sdk.mock.callCount(), 2)
 })

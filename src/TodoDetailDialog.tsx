@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, Ref } from 'react'
+import CurrentAdministrativeRegion from './CurrentAdministrativeRegion'
 import { deleteTodo, fetchTodo, formatDate, notifyTodoChanged, readTodoFields, updateTodo } from './todos'
 import type { Todo } from './todos'
 import './TodoList.css'
@@ -194,6 +195,7 @@ export default function TodoDetailDialog({ ownerId, todoId, onClose, onDeleted, 
       ) : (
         <form className="todo-add-form" onSubmit={editTodo}>
           <h2 id="todo-detail-title">할 일 상세</h2>
+          <CurrentAdministrativeRegion />
           {detailError && <p role="alert">{detailError}</p>}
           {!selectedTodo && !detailError && <p role="status">할 일 상세 정보를 불러오는 중입니다.</p>}
           {selectedTodo && (isEditing ? (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { lookupAdministrativeRegion } from './kakaoAdministrativeRegion.ts'
 import { supabase } from './supabase'
 import type { Coordinates } from './weather'
 
@@ -32,12 +33,23 @@ export function resolveRegionName(coordinates: Coordinates, context: Context = '
     if (error) {
       const response = error.context
       if (!(response instanceof Response)) return { error: 'NETWORK' }
+      if (response.status === 404) return { error: 'SERVICE_UNAVAILABLE' }
       const problem = await response.json().catch(() => null)
       return { error: problem?.error ?? 'REGION_LOOKUP_FAILED' }
     }
     const name = data?.region?.name?.trim()
     return name ? { name } : { error: 'REGION_LOOKUP_FAILED' }
-  })().catch((): Lookup => ({ error: 'NETWORK' })).finally(() => pending.delete(key))
+  })().catch((): Lookup => ({ error: 'NETWORK' })).then(async (result): Promise<Lookup> => {
+    const sdkKey = import.meta.env?.VITE_KAKAO_MAP_API_KEY?.trim()
+    if (!sdkKey || (result.error !== 'NETWORK' && result.error !== 'SERVICE_UNAVAILABLE')) return result
+
+    try {
+      const name = await lookupAdministrativeRegion(coordinates, sdkKey)
+      return { name }
+    } catch {
+      return { error: 'REGION_LOOKUP_FAILED' }
+    }
+  }).finally(() => pending.delete(key))
   pending.set(key, request)
   return request
 }

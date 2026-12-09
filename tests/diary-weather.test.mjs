@@ -318,6 +318,7 @@ test('new and existing diaries save, refresh and clear historical weather indepe
     reading: { kind: 'historical', code: 80, high: 4, low: -7 },
   }
   const inserted = await writeDiary(ownerId, fields, undefined, { snapshot })
+  assert.equal(Object.hasOwn(writes[0], 'kakao_place_id'), false)
   assert.deepEqual(inserted.history, snapshot)
   assert.equal(inserted.weather, '강풍')
   const { signal } = new AbortController()
@@ -366,4 +367,11 @@ test('new and existing diaries save, refresh and clear historical weather indepe
   assert.deepEqual(await loadDiaries(ownerId, { withHistory: true }, signal), [])
   readError = { code: '42501', message: 'permission denied for table diaries' }
   await assert.rejects(loadDiaries(ownerId, { withHistory: true }, signal), (error) => error === readError)
+
+  await writeDiary(ownerId, { ...fields, kakaoPlaceId: '1234' })
+  assert.deepEqual(writes.at(-1), {
+    title: fields.title, diary_date: fields.date, content: fields.content,
+    mood: fields.mood, weather: fields.weather, location: fields.place,
+    user_id: ownerId, kakao_place_id: '1234',
+  })
 })

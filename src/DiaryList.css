@@ -160,6 +160,32 @@
 
 .diary-place-field label { flex: 1 1 180px; }
 .diary-place-field button:disabled { cursor: wait; opacity: .65; }
+.diary-place-search {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.diary-place-results {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+.diary-place-results button {
+  width: 100%;
+  text-align: start;
+}
+.diary-place-map {
+  width: 100%;
+  height: clamp(200px, 42vw, 320px);
+  margin-block: 8px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.diary-place-map-label {
+  padding: 6px 10px;
+  color: #33261d;
+}
 
 @media (max-width: 680px) {
   .diary-card-actions {

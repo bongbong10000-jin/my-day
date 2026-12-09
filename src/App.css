@@ -322,6 +322,15 @@
 .calendar-day-heading { display: flex; align-items: baseline; justify-content: space-between; }
 .calendar-day-weather { font-size: .85em; line-height: 1; }
 .calendar-day[aria-current="date"] .calendar-day-heading > :first-child { color: #527332; text-decoration: underline; }
+.calendar-day .calendar-holiday-name,
+.calendar-day .calendar-day-heading > .calendar-holiday-date,
+.calendar-day[aria-current="date"] .calendar-day-heading > .calendar-holiday-date { color: #b42318; }
+.calendar-holiday-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(10px, 1.25vw, 14px);
+  line-height: 1.25;
+}
 .calendar-preview { display: flex; min-width: 0; gap: 3px; font-size: clamp(10px, 1.25vw, 14px); }
 .calendar-preview > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-preview > :nth-child(2) { flex: none; }
@@ -378,3 +387,14 @@
   }
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'weather' 'todos' 'diaries'; }
 }
+.current-administrative-region {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.current-administrative-region > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.current-administrative-region .weather-note { margin-block: 4px 0; }

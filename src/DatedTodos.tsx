@@ -5,6 +5,7 @@ import type { Diary } from './diaries'
 import { useRegionName } from './regions'
 import TodoDetailDialog from './TodoDetailDialog'
 import TodoRegistration from './TodoRegistration'
+import { useCalendarHolidays } from './useCalendarHolidays'
 import { useCalendarWeather } from './useCalendarWeather'
 import { useTodos } from './todos'
 import type { Todo } from './todos'
@@ -100,6 +101,7 @@ export function CalendarTodos({ ownerId, today }: { ownerId: string; today: Date
   const [selectedDate, setSelectedDate] = useState(today)
   const [registrationStatus, setRegistrationStatus] = useState('')
   const year = selectedDate.getFullYear()
+  const holidays = useCalendarHolidays(year)
   const month = selectedDate.getMonth()
   const first = new Date(year, month, 1)
   const next = new Date(year, month + 1, 1)
@@ -142,6 +144,7 @@ export function CalendarTodos({ ownerId, today }: { ownerId: string; today: Date
           {Array.from({ length: lastDay }, (_, index) => {
             const date = new Date(year, month, index + 1)
             const key = dateKey(date)
+            const holiday = holidays?.get(key)
             const dayTodos = byDate.get(key) ?? []
             const diaryCount = diariesByDate.get(key)?.length ?? 0
             const code = key === weather.today ? weather.current?.code : weather.history?.get(key)
@@ -151,15 +154,16 @@ export function CalendarTodos({ ownerId, today }: { ownerId: string; today: Date
                 key={key}
                 type="button"
                 className="calendar-day"
-                aria-label={`${fullDate.format(date)}${dayTodos.length ? `, 할 일 ${dayTodos.length}개` : ''}${diaryCount ? `, 일기 ${diaryCount}개` : ''}${condition ? `, 날씨 ${condition.label}` : ''}`}
+                aria-label={`${fullDate.format(date)}${holiday ? `, ${holiday}` : ''}${dayTodos.length ? `, 할 일 ${dayTodos.length}개` : ''}${diaryCount ? `, 일기 ${diaryCount}개` : ''}${condition ? `, 날씨 ${condition.label}` : ''}`}
                 aria-pressed={key === selectedKey}
                 aria-current={key === todayKey ? 'date' : undefined}
                 onClick={() => setSelectedDate(date)}
               >
                 <span className="calendar-day-heading">
-                  <span>{index + 1}</span>
+                  <span className={holiday ? 'calendar-holiday-date' : undefined}>{index + 1}</span>
                   {condition && <span className="calendar-day-weather" title={condition.label} aria-hidden="true">{condition.icon}</span>}
                 </span>
+                {holiday && <span className="calendar-holiday-name" aria-hidden="true">{holiday}</span>}
                 {dayTodos.length > 0 && (
                   <span className="calendar-preview" aria-hidden="true">
                     <span>{dayTodos[0].title}</span>
