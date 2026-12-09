@@ -1,6 +1,96 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fetchCalendarHistory, fetchWeather, getWeatherCondition, seoulDateKey } from '../src/weather.ts'
+import { registerHooks } from 'node:module'
+import { fetchCalendarHistory, fetchWeather, getWeatherCondition, locateForCalendar, seoulDateKey } from '../src/weather.ts'
+
+test('starts weather lookup on entry and only prompts when no saved location can be used', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-05T04:00:00Z') })
+  let permission = 'prompt'
+  const position = { latitude: 37.5, longitude: 127 }
+  const getCurrentPosition = t.mock.fn((success) => success({ coords: position }))
+  const storage = new Map()
+  const timers = new Map()
+  let timerId = 0
+  const slots = []
+  const effects = []
+  const cleanups = new Map()
+  t.after(() => { for (const cleanup of cleanups.values()) cleanup?.() })
+  let slot = 0
+  const globals = {
+    navigator: { permissions: { query: async () => ({ state: permission }) }, geolocation: { getCurrentPosition } },
+    window: {
+      localStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+      setTimeout(callback, delay) { timers.set(++timerId, { callback, delay }); return timerId },
+      clearTimeout(id) { timers.delete(id) },
+      addEventListener() {},
+      removeEventListener() {},
+    },
+    calendarWeatherTestHooks: {
+      useState(initial) {
+        const index = slot++
+        if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial
+        return [slots[index], (value) => { slots[index] = value }]
+      },
+      useRef(initial) {
+        const index = slot++
+        return slots[index] ??= { current: initial }
+      },
+      useEffect(callback, deps) {
+        const index = slot++
+        if (deps.every((value, position) => Object.is(value, slots[index]?.[position])) && slots[index]) return
+        slots[index] = deps
+        effects.push(() => {
+          cleanups.get(index)?.()
+          cleanups.set(index, callback())
+        })
+      },
+    },
+  }
+  for (const [name, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => original ? Object.defineProperty(globalThis, name, original) : Reflect.deleteProperty(globalThis, name))
+  }
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL?.endsWith('/useCalendarWeather.ts')) {
+        if (specifier === 'react') return {
+          url: 'data:text/javascript,export const {useState,useRef,useEffect}=globalThis.calendarWeatherTestHooks',
+          shortCircuit: true,
+        }
+        if (specifier === './weather') return nextResolve('./weather.ts', context)
+      }
+      return nextResolve(specifier, context)
+    },
+  })
+  t.after(() => hooks.deregister())
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
+    current: { time: '2026-12-05T13:00', temperature_2m: 6, weather_code: 3, is_day: 1 },
+  }))
+  const { useCalendarWeather } = await import('../src/useCalendarWeather.ts')
+  function CalendarWeatherUnderTest() {
+    slot = 0
+    const result = useCalendarWeather('owner', '2026-12-05', '2026-12-05')
+    effects.splice(0).forEach((effect) => effect())
+    return result
+  }
+  assert.equal(CalendarWeatherUnderTest().loading, true)
+  await new Promise(setImmediate)
+  CalendarWeatherUnderTest()
+  for (const [id, { callback, delay }] of timers) {
+    if (delay === 0) { timers.delete(id); callback() }
+  }
+  await new Promise(setImmediate)
+  assert.equal(CalendarWeatherUnderTest().current.code, 3)
+  assert.equal(fetch.mock.callCount(), 1)
+  assert.equal(getCurrentPosition.mock.callCount(), 1)
+
+  permission = 'denied'
+  const { signal } = new AbortController()
+  assert.deepEqual(await locateForCalendar('owner', signal), position)
+  await assert.rejects(locateForCalendar('other-owner', signal), /위치 접근이 차단/)
+  assert.equal(getCurrentPosition.mock.callCount(), 1)
+})
 
 const coordinates = { latitude: 37.5, longitude: 127 }
 

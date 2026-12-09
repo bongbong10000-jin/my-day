@@ -39,6 +39,40 @@ export function locate(): Promise<Coordinates> {
   })
 }
 
+export async function locateForCalendar(ownerId: string, signal: AbortSignal): Promise<Coordinates> {
+  const storageKey = `my-day:calendar-weather-location:${ownerId}`
+  let saved: Coordinates | undefined
+  try {
+    const value = JSON.parse(window.localStorage.getItem(storageKey) ?? 'null')
+    if (typeof value?.latitude === 'number' && Math.abs(value.latitude) <= 90 &&
+      typeof value.longitude === 'number' && Math.abs(value.longitude) <= 180) {
+      saved = { latitude: value.latitude, longitude: value.longitude }
+    }
+  } catch {
+    // Location can still be used if browser storage is unavailable.
+  }
+
+  const permission = await getLocationPermission()
+  signal.throwIfAborted()
+  if (permission !== 'granted' && saved) return saved
+  if (permission === 'denied') throw new Error(locationDenied)
+
+  try {
+    const coordinates = await locate()
+    signal.throwIfAborted()
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(coordinates))
+    } catch {
+      // The current lookup can continue without saving the coordinates.
+    }
+    return coordinates
+  } catch (error) {
+    signal.throwIfAborted()
+    if (saved) return saved
+    throw error
+  }
+}
+
 type WeatherResponse = {
   current?: Record<string, unknown>
   daily?: Record<string, unknown>

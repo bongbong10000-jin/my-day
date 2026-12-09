@@ -221,7 +221,7 @@ function App() {
     return (
       <div className={view === 'diaries' ? 'diary-page' : 'todo-page'}>
         {header}
-        <PrivateScreen key={ownerId} ownerId={ownerId} view={view} today={today} />
+        <PrivateScreen key={ownerId} ownerId={ownerId} view={view} />
       </div>
     )
   }
@@ -229,10 +229,10 @@ function App() {
   return <>{header}<Home key={ownerId} ownerId={ownerId} today={today} /></>
 }
 
-function PrivateScreen({ ownerId, view, today }: { ownerId: string; view: string; today: Date }) {
+function PrivateScreen({ ownerId, view }: { ownerId: string; view: string }) {
   if (view === 'todos') return <TodoList ownerId={ownerId} />
   if (view === 'diaries') return <DiaryList ownerId={ownerId} />
-  return <CalendarTodos ownerId={ownerId} today={today} />
+  return <CalendarTodos ownerId={ownerId} />
 }
 
 function Home({ ownerId, today }: { ownerId?: string; today: Date }) {

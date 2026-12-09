@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { calendarWeatherTimezone, currentWeatherRefreshInterval, fetchCalendarHistory, fetchWeather, locate, seoulDateKey } from './weather'
+import { calendarWeatherTimezone, currentWeatherRefreshInterval, fetchCalendarHistory, fetchWeather, locateForCalendar, seoulDateKey } from './weather'
 import type { Coordinates } from './weather'
 
 type History = Awaited<ReturnType<typeof fetchCalendarHistory>>
 type Current = Awaited<ReturnType<typeof fetchWeather>>
 type Result<T> = { key: string; data?: T; error?: string }
 
-export function useCalendarWeather(start: string, end: string) {
+export function useCalendarWeather(ownerId: string, start: string, end: string) {
   const [today, setToday] = useState(() => seoulDateKey(new Date()))
   const [coordinates, setCoordinates] = useState<Coordinates>()
-  const [locating, setLocating] = useState(false)
+  const [locating, setLocating] = useState(true)
   const [locationError, setLocationError] = useState('')
   const [history, setHistory] = useState<Result<History>>()
   const [current, setCurrent] = useState<Result<Current>>()
@@ -23,6 +23,19 @@ export function useCalendarWeather(start: string, end: string) {
   const through = end < yesterday ? end : yesterday
   const historyKey = start <= through ? `${placeKey}:${start}:${through}` : ''
   const currentKey = start <= today && today <= end ? `${placeKey}:${today}` : ''
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    void locateForCalendar(ownerId, signal).then((location) => {
+      if (!signal.aborted) setCoordinates(location)
+    }).catch((error: Error) => {
+      if (!signal.aborted) setLocationError(error.message)
+    }).finally(() => {
+      if (!signal.aborted) setLocating(false)
+    })
+    return () => controller.abort()
+  }, [ownerId])
 
   useEffect(() => {
     const tick = () => setToday(seoulDateKey(new Date()))
@@ -101,24 +114,11 @@ export function useCalendarWeather(start: string, end: string) {
     }
   }, [latitude, longitude, currentKey, today, attempt])
 
-  async function useLocation() {
-    setLocating(true)
-    setLocationError('')
-    try {
-      setCoordinates(await locate())
-    } catch (error) {
-      setCoordinates(undefined)
-      setLocationError((error as Error).message)
-    } finally {
-      setLocating(false)
-    }
-  }
-
   const period = history?.key === historyKey ? history : undefined
   const live = current?.key === currentKey ? current : undefined
   const loading = locating || Boolean(coordinates && ((historyKey && !period) || (currentKey && !live)))
   return {
-    coordinates, locating, loading, locationError, useLocation,
+    locating, loading, locationError,
     history: period?.data, current: live?.data, today,
     error: period?.error ?? live?.error,
     retry() {

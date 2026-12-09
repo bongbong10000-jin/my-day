@@ -32,27 +32,24 @@ export default function WeatherCard() {
     <section className="card weather" aria-labelledby={titleId}>
       <div className="weather-header">
         <h2 id={titleId}>오늘의 날씨</h2>
-        <button type="button" disabled={busy}
-          onClick={() => watcher.current?.refresh()}>
-          {state.status === 'permission' ? '위치 사용' : state.status === 'error' ? '다시 시도' : '새로고침'}
-        </button>
+        {!weather && (
+          <button type="button" disabled={busy} onClick={() => watcher.current?.refresh()}>
+            {state.status === 'permission' ? '위치 사용' : state.status === 'error' ? '다시 시도' : '위치 확인 중'}
+          </button>
+        )}
       </div>
       <div className="weather-content" role="status">
         {weather ? (
-          <>
             <p className="weather-reading">
               <span className="weather-symbol" aria-hidden="true">
                 {condition?.icon ?? '❔'}
               </span>
               <strong>{weather.temperature}℃</strong>
               <span>{condition?.label ?? '날씨 정보 없음'} · {weather.isDay ? '주간' : '야간'}</span>
+              <a className="weather-note" href="https://open-meteo.com/en/license"
+                title="Open-Meteo · CC BY 4.0 · 날씨 코드 번역"
+                aria-label="Open-Meteo 날씨 데이터 출처 및 라이선스">ⓘ</a>
             </p>
-            <p className="weather-note">
-              현지 기준 <time dateTime={weather.time}>{weather.time.replace('T', ' ')}</time>
-              {' · '}<a href="https://open-meteo.com/">Open-Meteo</a>
-              {' ('}<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>{', 날씨 코드 번역)'}
-            </p>
-          </>
         ) : <p>{message}</p>}
       </div>
     </section>
