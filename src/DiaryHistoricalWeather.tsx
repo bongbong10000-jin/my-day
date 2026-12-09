@@ -11,11 +11,12 @@ type Props = {
   saved?: DiaryHistory
   storageAvailable?: boolean
   coordinates?: Coordinates
+  lookupBusy?: boolean
   onReading: (history: DiaryHistory, signal: AbortSignal) => Promise<void> | void
   onBusy?: (busy: boolean) => void
 }
 
-export default function DiaryHistoricalWeather({ date, today, place, saved, storageAvailable = true, coordinates, onReading, onBusy }: Props) {
+export default function DiaryHistoricalWeather({ date, today, place, saved, storageAvailable = true, coordinates, lookupBusy = false, onReading, onBusy }: Props) {
   const [reading, setReading] = useState(saved)
   const [places, setPlaces] = useState<DiaryPlace[]>([])
   const [message, setMessage] = useState('')
@@ -26,7 +27,7 @@ export default function DiaryHistoricalWeather({ date, today, place, saved, stor
   const canLookUp = Boolean(place.trim() && date && date < today)
 
   const run = useCallback(async (coordinates?: Coordinates) => {
-    if (!canLookUp || request.current) return
+    if (!canLookUp || lookupBusy || request.current) return
     const controller = new AbortController()
     request.current = controller
     const { signal } = controller
@@ -63,17 +64,17 @@ export default function DiaryHistoricalWeather({ date, today, place, saved, stor
         onBusy?.(false)
       }
     }
-  }, [canLookUp, date, onBusy, onReading, place, today])
+  }, [canLookUp, date, lookupBusy, onBusy, onReading, place, today])
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (initialLookup.current && selectedCoordinates) {
+      if (initialLookup.current && selectedCoordinates && !lookupBusy) {
         initialLookup.current = false
         void run(selectedCoordinates)
       }
     }, 300)
     return () => clearTimeout(timer)
-  }, [run, selectedCoordinates])
+  }, [lookupBusy, run, selectedCoordinates])
   useEffect(() => () => {
     request.current?.abort()
     request.current = null
@@ -87,14 +88,14 @@ export default function DiaryHistoricalWeather({ date, today, place, saved, stor
     <div className="diary-historical-weather">
       <div className="diary-weather-heading">
         <p>{date && <time dateTime={date}>{date}</time>}{place && !parseDiaryCoordinates(place) && ` · ${place}`}</p>
-        <button type="button" disabled={busy || !canLookUp || !selectedCoordinates}
+        <button type="button" disabled={busy || lookupBusy || !canLookUp || !selectedCoordinates}
           onClick={() => {
             initialLookup.current = false
             if (selectedCoordinates) void run(selectedCoordinates)
           }}>
           날씨 다시 조회
         </button>
-        {canLookUp && !selectedCoordinates && <button type="button" disabled={busy} onClick={() => void run()}>장소 검색</button>}
+        {canLookUp && !selectedCoordinates && <button type="button" disabled={busy || lookupBusy} onClick={() => void run()}>장소 검색</button>}
       </div>
       {reading && <p><span aria-hidden="true">{icon}</span> {label ?? '날씨 정보 없음'}
         {' · '}최고 {reading.reading.high}℃ / 최저 {reading.reading.low}℃</p>}
@@ -106,7 +107,7 @@ export default function DiaryHistoricalWeather({ date, today, place, saved, stor
         <ul className="diary-place-matches" aria-label="장소 검색 결과">
           {places.map(({ id, name, address, latitude, longitude }) => (
             <li key={id}>
-              <button type="button" disabled={busy} onClick={() => {
+              <button type="button" disabled={busy || lookupBusy} onClick={() => {
                 const coordinates = { latitude, longitude }
                 initialLookup.current = false
                 setSelectedCoordinates(coordinates)

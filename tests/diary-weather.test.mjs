@@ -216,6 +216,42 @@ test('the form rechecks changed dates and locations, asks before using current l
   await setImmediate()
   assert.equal(confirmations.length, 2)
   assert.equal(render().needsPastLocationConfirmation, false)
+
+  let before = calls.length
+  render().refresh()
+  assert.equal(render().busy, true)
+  render().refresh()
+  await setImmediate()
+  assert.equal(calls.length, before + 1)
+  assert.equal(calls.at(-1).searchParams.get('start_date'), date)
+  assert.equal(render().selectedWeather, '비')
+  assert.equal(render().busy, false)
+
+  render().changeDate(currentDate)
+  assert.equal(render().selectedWeather, undefined)
+  before = calls.length
+  await setImmediate()
+  assert.equal(calls.length, before)
+  render().refresh()
+  await setImmediate()
+  assert.ok(calls.at(-1).searchParams.has('current'))
+  assert.equal(render().selectedWeather, '맑음')
+  render().selectWeather('눈')
+  render().changeDate(newDate)
+  assert.equal(render().selectedWeather, '눈')
+
+  render().changePlace('')
+  t.mock.getter(globalThis, 'navigator', () => ({
+    geolocation: { getCurrentPosition: (_, reject) => reject({ code: 1 }) },
+  }))
+  before = calls.length
+  render().refresh()
+  await setImmediate()
+  assert.equal(calls.length, before)
+  assert.match(render().message, /위치 접근.*날씨를 직접 선택/)
+  assert.equal(render().busy, false)
+  render().selectWeather('흐림')
+  assert.equal(render().selectedWeather, '흐림')
 })
 
 test('new and existing diaries save, refresh and clear historical weather independently of the manual field', async (t) => {
@@ -301,15 +337,17 @@ test('new and existing diaries save, refresh and clear historical weather indepe
   assert.equal(moved.weather, '강풍')
   assert.equal(writes[2].historical_latitude, null)
   const shifted = { ...snapshot, place: moved.place, date: '2026-12-04', coordinates: busan }
-  const edited = await writeDiary(ownerId, { ...fields, place: moved.place, date: shifted.date }, moved.id, {
+  const edited = await writeDiary(ownerId, { ...fields, place: moved.place, date: shifted.date, weather: '눈' }, moved.id, {
     previous: moved, snapshot: shifted,
   })
   assert.deepEqual(edited.history, shifted)
-  assert.equal(edited.weather, '강풍')
+  assert.equal(edited.weather, '눈')
+  assert.equal(writes.at(-1).weather, '눈')
   assert.equal(writes[0].user_id, ownerId)
 
   const upgraded = await loadDiaries(ownerId, { withHistory: true }, signal)
   assert.deepEqual(upgraded[0].history, shifted)
+  assert.equal(upgraded[0].weather, '눈')
   assert.equal(selections.at(-1), '*')
 
   legacy = true

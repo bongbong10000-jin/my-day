@@ -43,6 +43,8 @@ function PictureChoices({ name, label, value, onChange, children }: {
     <fieldset className="diary-picture-field">
       <legend>{label}</legend>
       {value && !options.some(([, text]) => text === value) && <p>기존 값: {value}</p>}
+      {name === 'weather' && !options.some(([, text]) => text === value) &&
+        <input type="hidden" name={name} value={value ?? ''} />}
       <div className={`diary-picture-options diary-picture-options--${name}`}>
         {options.map(([picture, text]) => (
           <label key={text}>
@@ -60,13 +62,19 @@ function PictureChoices({ name, label, value, onChange, children }: {
   )
 }
 
-function DiaryFormFields({ diary, titleInput, onHistory, onHistoryBusy }: {
+function DiaryFormFields({ diary, titleInput, historyBusy, onLookupBusy, onHistory, onHistoryBusy }: {
   diary?: Diary
   titleInput: Ref<HTMLInputElement>
+  historyBusy: boolean
+  onLookupBusy: (busy: boolean) => void
   onHistory: (history: DiaryHistory) => void
   onHistoryBusy: (busy: boolean) => void
 }) {
   const lookup = useDiaryWeather(diary?.date ?? '', diary?.place ?? '', diary?.weather ?? '', true)
+  useEffect(() => {
+    onLookupBusy(lookup.busy)
+    return () => onLookupBusy(false)
+  }, [lookup.busy, onLookupBusy])
   const [history, setHistory] = useState(diary?.history)
   const past = Boolean(lookup.date && lookup.date < lookup.today)
   const place = lookup.place.trim()
@@ -83,36 +91,38 @@ function DiaryFormFields({ diary, titleInput, onHistory, onHistoryBusy }: {
     if (name === 'weather') {
       return (
         <PictureChoices key={name} name={name}
-          value={lookup.selectedWeather ?? (matchingHistory && getDiaryWeatherLabel(matchingHistory.reading.code))}
+          value={lookup.selectedWeather}
           onChange={lookup.selectWeather}
           label={<span className="diary-weather-heading">
             {label}
-            {!past && <button type="button" onClick={lookup.refresh} disabled={lookup.busy || !lookup.canRefresh}
+            <button type="button" onClick={() => lookup.refresh(knownCoordinates)}
+              disabled={lookup.busy || historyBusy || !lookup.canRefresh}
               aria-describedby="diary-weather-privacy">
-              날씨 불러오기
-            </button>}
+              {lookup.busy ? '불러오는 중...' : '날씨 불러오기'}
+            </button>
           </span>}>
           {past && !lookup.needsPastLocationConfirmation && <DiaryHistoricalWeather key={JSON.stringify([lookup.date, place])}
             date={lookup.date} today={lookup.today} place={place} saved={matchingHistory} coordinates={knownCoordinates}
-            onBusy={onHistoryBusy} onReading={(result) => { setHistory(result); onHistory(result) }} />}
+            lookupBusy={lookup.busy} onBusy={onHistoryBusy}
+            onReading={(result) => { setHistory(result); onHistory(result) }} />}
           <div className="diary-weather-reading" role="status">
-            {reading ? (
+            {lookup.message ? <p>{lookup.message}</p> : reading ? (
               <p>
                 {lookup.reportedWeather ?? '날씨 정보 없음'} · {reading.kind === 'current'
                   ? `현재 ${reading.temperature}℃`
                   : `최고 ${reading.high}℃ / 최저 ${reading.low}℃`}
               </p>
-            ) : lookup.message ? <p>{lookup.message}</p> : lookup.needsPastLocationConfirmation
+            ) : lookup.needsPastLocationConfirmation
               ? <p>현재 위치를 이 과거 일기의 장소로 사용하려면 ‘현재 위치 확인’을 눌러 주세요.</p> : null}
           </div>
           <p className="diary-weather-note" id="diary-weather-privacy">
             날씨와 지역 이름을 확인하기 위해 장소의 위도와 경도를 Open-Meteo와 카카오에 전송합니다.
           </p>
-          {!past && <p className="diary-weather-note">
+          <p className="diary-weather-note">
             날씨 제공: <a href="https://open-meteo.com/">Open-Meteo</a>
             {' · '}<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
             {' · '}날씨 코드를 한글로 변환했습니다.
-          </p>}
+          </p>
         </PictureChoices>
       )
     }
@@ -126,7 +136,7 @@ function DiaryFormFields({ diary, titleInput, onHistory, onHistoryBusy }: {
               onChange={(event) => lookup.changePlace(event.currentTarget.value)} />
             <input type="hidden" name={name} value={lookup.place} />
           </label>
-          <button type="button" onClick={lookup.useCurrentLocation} disabled={lookup.busy}
+          <button type="button" onClick={lookup.useCurrentLocation} disabled={lookup.busy || historyBusy}
             aria-describedby="diary-weather-privacy">현재 위치 확인</button>
           {placeCoordinates && <span className="diary-weather-note" aria-live="polite">
             {regionApproved && !region.name && region.label}
@@ -162,6 +172,8 @@ function formatDate(date: string) {
 }
 
 export function DiaryDetails({ diary, historicalWeather }: { diary: Diary; historicalWeather?: ReactNode }) {
+  const weatherIcon = diaryWeatherOptions.find(([, label]) => label === diary.weather)?.[0]
+  const savedWeather = <>{weatherIcon && <span aria-hidden="true">{weatherIcon} </span>}{diary.weather || '—'}</>
   return (
     <dl className="todo-detail-fields">
       {fields.map(({ name, label }) => (
@@ -170,7 +182,8 @@ export function DiaryDetails({ diary, historicalWeather }: { diary: Diary; histo
           <dd>
             {name === 'date' ? <time dateTime={diary.date}>{formatDate(diary.date)}</time>
               : name === 'place' ? <DiaryPlaceName place={diary.place} />
-                : name === 'weather' && historicalWeather ? <p>선택한 날씨 · {diary.weather || '—'}</p> : diary[name] || '—'}
+                : name === 'weather' ? historicalWeather ? <p>선택한 날씨 · {savedWeather}</p> : savedWeather
+                  : diary[name] || '—'}
             {name === 'place' && parseDiaryCoordinates(diary.place) && <p className="diary-weather-note">
               지역명 조회를 누르면 저장된 위도와 경도를 카카오에 전송합니다. 지역명 제공 <a href="https://map.kakao.com/">카카오맵</a>
             </p>}
@@ -191,6 +204,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
   })
   const [saving, setSaving] = useState(false)
   const [historyBusy, setHistoryBusy] = useState(false)
+  const [lookupBusy, setLookupBusy] = useState(false)
   const draftHistory = useRef<DiaryHistory>(undefined)
   const saveInFlight = useRef(false)
   const [writeError, setWriteError] = useState('')
@@ -224,7 +238,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
 
   async function saveDiary(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saveInFlight.current || historyBusy) return
+    if (saveInFlight.current || historyBusy || lookupBusy) return
     const form = event.currentTarget
     const data = new FormData(form)
     const values = Object.fromEntries(
@@ -343,6 +357,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
               } />
             ) : (
               <DiaryFormFields diary={selected} titleInput={titleInput}
+                historyBusy={historyBusy} onLookupBusy={setLookupBusy}
                 onHistory={(history) => { draftHistory.current = history }} onHistoryBusy={setHistoryBusy} />
             )}
             {writeError && <p role="alert">{writeError}</p>}
@@ -364,7 +379,7 @@ export default function DiaryList({ ownerId }: { ownerId: string }) {
                     if (selected) setMode({ kind: 'detail', id: selected.id })
                     else closeDialog()
                   }}>취소</button>
-                  <button className="todo-add" type="submit" disabled={saving || historyBusy}>{saving ? '저장 중…' : selected ? '저장' : '등록하기'}</button>
+                  <button className="todo-add" type="submit" disabled={saving || historyBusy || lookupBusy}>{saving ? '저장 중…' : selected ? '저장' : '등록하기'}</button>
                 </>
               )}
             </div>
