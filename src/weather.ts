@@ -9,9 +9,9 @@ type CurrentWeather = {
 }
 
 export type WeatherState =
-  | { status: 'checking' | 'permission' | 'locating' | 'loading' }
+  | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; weather: CurrentWeather }
+  | { status: 'ready'; weather: CurrentWeather; defaultRegion: boolean }
 
 export const currentWeatherRefreshInterval = 15 * 60_000
 export const locationDenied = '위치 접근이 차단되어 있습니다. 브라우저에서 위치 접근을 허용한 뒤 다시 시도해 주세요.'
@@ -285,49 +285,61 @@ export async function fetchHistoricalDiaryWeather(
   throw new Error('선택한 날짜와 장소의 과거 날씨 데이터가 없습니다.')
 }
 
-export function watchCurrentWeather(update: (state: WeatherState) => void, requestConsent = false) {
+const seoulWeatherCoordinates = { latitude: 37.5665, longitude: 126.978 }
+
+export function watchCurrentWeather(update: (state: WeatherState) => void, ownerId?: string) {
   const controller = new AbortController()
   const { signal } = controller
-  let pending = false
+  const storageKey = `my-day:home-weather-location:${ownerId ?? 'guest'}`
   let timer: ReturnType<typeof setTimeout> | undefined
+  let lastLocation: Coordinates | undefined
+  let hasReading = false
+
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(storageKey) ?? 'null')
+    if (typeof saved?.latitude === 'number' && Math.abs(saved.latitude) <= 90 &&
+      typeof saved.longitude === 'number' && Math.abs(saved.longitude) <= 180) {
+      lastLocation = { latitude: saved.latitude, longitude: saved.longitude }
+    }
+  } catch {
+    // The dashboard can still use the default region without browser storage.
+  }
 
   async function refresh() {
-    if (pending || signal.aborted) return
-    pending = true
-    clearTimeout(timer)
-    let located = false
-
     try {
-      update({ status: 'locating' })
-      const coordinates = await locate()
-      located = true
-      if (signal.aborted) return
-      update({ status: 'loading' })
-      const weather = await fetchWeather(coordinates, signal)
-      if (!signal.aborted) update({ status: 'ready', weather })
-    } catch (error) {
+      const permission = await getLocationPermission()
+      signal.throwIfAborted()
+      if (permission === 'granted') {
+        const coordinates = await locate().catch(() => undefined)
+        signal.throwIfAborted()
+        if (coordinates) {
+          lastLocation = coordinates
+          try {
+            window.localStorage.setItem(storageKey, JSON.stringify(coordinates))
+          } catch {
+            // Keep using the coordinates in memory when browser storage is unavailable.
+          }
+        }
+      }
+
+      const weather = await fetchWeather(lastLocation ?? seoulWeatherCoordinates, signal)
       if (!signal.aborted) {
+        hasReading = true
+        update({ status: 'ready', weather, defaultRegion: !lastLocation })
+      }
+    } catch (error) {
+      if (!signal.aborted && !hasReading) {
         update({ status: 'error', message: error instanceof Error ? error.message : missingWeather })
       }
     } finally {
-      pending = false
-      if (!signal.aborted && located) {
+      if (!signal.aborted) {
         timer = setTimeout(() => void refresh(), currentWeatherRefreshInterval)
       }
     }
   }
 
-  async function checkPermission() {
-    const permission = await getLocationPermission()
-    if (signal.aborted) return
-    if (permission === 'denied') update({ status: 'error', message: locationDenied })
-    else if (!navigator.geolocation || (permission === 'granted' && !requestConsent)) void refresh()
-    else update({ status: 'permission' })
-  }
-
-  void checkPermission()
+  void refresh()
   return {
-    refresh: () => void refresh(),
     stop() {
       controller.abort()
       clearTimeout(timer)

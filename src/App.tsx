@@ -244,7 +244,7 @@ function Home({ ownerId, today }: { ownerId?: string; today: Date }) {
       </section>
 
       <div className="dashboard-grid">
-        <WeatherCard />
+        <WeatherCard ownerId={ownerId} />
 
         <section className="card todos" aria-labelledby="todos-title">
           <h2 className="card-title" id="todos-title">
